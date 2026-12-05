@@ -1,8 +1,9 @@
 """Récupération de VRAM par arrêt de NOS propres process GPU gérés et inactifs.
 
 Catégorie 1 de la politique de préemption : on n'arrête que ce qui nous appartient
-(LLM d'arbitrage trackée, arrêtée proprement via son script) et seulement quand
-personne ne l'utilise (verrou LLM libre). Jamais un process tiers — c'est le rôle,
+(LLM d'arbitrage LANCÉE par TranscrIA — `VRAMManager.owns_arbitrage_llm` —, arrêtée
+proprement via son script) et seulement quand personne ne l'utilise (verrou LLM libre).
+Une LLM démarrée ailleurs (service système…) n'est jamais arrêtée. Jamais un process tiers — c'est le rôle,
 opt-in et gaté par le calendrier, de la catégorie « aggressive » (`force_free_gpu`).
 
 Partagé entre `WorkflowRunner` (récupération en cours de phase, sur GPUSessionError)
@@ -43,6 +44,12 @@ def stop_idle_arbitrage_llm(allocator: _LLMLock, vram: Any, *, log: Any = logger
         if isinstance(cfg, dict) and is_remote_arbitrage(cfg):
             return False
         if not vram.is_arbitrage_llm_running():
+            return False
+        if not vram.owns_arbitrage_llm():
+            # Serveur démarré hors de TranscrIA (service système, terminal…) : on le
+            # consomme, on ne l'arrête jamais — le job attend la VRAM, l'admin est alerté.
+            log.info("VRAM bloquée par une LLM d'arbitrage non lancée par TranscrIA — "
+                     "jamais arrêtée par TranscrIA, on patiente")
             return False
         # try_acquire_llm(timeout_s=0) ne réussit que si le verrou est libre.
         if not allocator.try_acquire_llm("", timeout_s=0):

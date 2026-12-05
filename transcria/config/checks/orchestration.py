@@ -90,6 +90,7 @@ def _check_llm_section(
 ) -> None:
     _check_bool(llm, "enabled", f"{prefix}.enabled", r)
     # Cycle de vie (lot 2) : booléens valides même LLM désactivée (posés à l'avance).
+    _check_bool(llm, "stop_after_pipeline", f"{prefix}.stop_after_pipeline", r)
     _check_bool(llm, "keep_warm", f"{prefix}.keep_warm", r)
     _check_bool(llm, "prelaunch_at_analyze", f"{prefix}.prelaunch_at_analyze", r)
 

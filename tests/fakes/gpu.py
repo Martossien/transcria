@@ -26,9 +26,13 @@ def fake_gpu_info(*gpus: dict) -> list[dict]:
 class FakeArbitrageVram:
     """Surface VRAM lue par le pipeline en fin de traitement (arrêt LLM d'arbitrage)."""
 
-    def __init__(self, *, arbitrage_running: bool = False):
+    def __init__(self, *, arbitrage_running: bool = False, owned: bool = True):
         self.arbitrage_running = arbitrage_running
+        self.owned = owned          # LLM lancée par TranscrIA (False = service système…)
         self.stop_calls = 0
+
+    def owns_arbitrage_llm(self) -> bool:
+        return self.owned
 
     def is_arbitrage_llm_running(self) -> bool:
         return self.arbitrage_running

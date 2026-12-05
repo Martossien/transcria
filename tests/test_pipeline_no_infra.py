@@ -122,6 +122,7 @@ def test_end_of_pipeline_llm_stop_skipped_when_another_job_holds_the_lock(tmp_pa
     job = make_job_stub()
     store = FakeJobStore(job)
     svc = _make_service(tmp_path, monkeypatch, store)
+    svc.config["workflow"]["arbitration_llm"]["stop_after_pipeline"] = True
     svc.runner.vram.arbitrage_running = True
 
     assert svc.runner.allocator.try_acquire_llm("job-concurrent") is True
@@ -138,6 +139,7 @@ def test_end_of_pipeline_llm_stop_holds_the_lock_while_stopping(tmp_path, monkey
     job = make_job_stub()
     store = FakeJobStore(job)
     svc = _make_service(tmp_path, monkeypatch, store)
+    svc.config["workflow"]["arbitration_llm"]["stop_after_pipeline"] = True
     svc.runner.vram.arbitrage_running = True
 
     svc._release_arbitrage_llm()
@@ -147,6 +149,40 @@ def test_end_of_pipeline_llm_stop_holds_the_lock_while_stopping(tmp_path, monkey
     assert svc.runner.allocator.acquire_calls == ["__pipeline_stop__"]
 
 
+# ── Défaut : la LLM reste chargée ; jamais d'arrêt d'une LLM lancée ailleurs ─────
+
+def test_par_defaut_la_llm_reste_chargee_en_fin_de_pipeline(tmp_path, monkeypatch):
+    """Défaut (stop_after_pipeline absent) : aucun arrêt, aucun verrou pris — le job
+    suivant réutilise la LLM ; la VRAM est rendue à la demande (récupération)."""
+    job = make_job_stub()
+    store = FakeJobStore(job)
+    svc = _make_service(tmp_path, monkeypatch, store)
+    svc.config["workflow"]["arbitration_llm"].pop("stop_after_pipeline", None)
+    svc.runner.vram.arbitrage_running = True
+
+    svc._release_arbitrage_llm()
+
+    assert svc.runner.vram.stop_calls == 0
+    assert svc.runner.allocator.acquire_calls == []
+
+
+def test_llm_non_lancee_par_transcria_jamais_arretee(tmp_path, monkeypatch):
+    """Même avec stop_after_pipeline: true, une LLM démarrée hors de TranscrIA (service
+    système) n'est pas arrêtée : sortie propre ⇒ systemd ne la relançait pas (défaut
+    signalé : rechargement manuel nécessaire). Verrou rendu."""
+    job = make_job_stub()
+    store = FakeJobStore(job)
+    svc = _make_service(tmp_path, monkeypatch, store)
+    svc.config["workflow"]["arbitration_llm"]["stop_after_pipeline"] = True
+    svc.runner.vram.arbitrage_running = True
+    svc.runner.vram.owned = False
+
+    svc._release_arbitrage_llm()
+
+    assert svc.runner.vram.stop_calls == 0
+    assert svc.runner.allocator.owner is None
+
+
 # ── Keep-warm de fin de pipeline (PISTES_AMELIORATION lot 2, §2.3) ────────────
 
 def _keep_warm_service(tmp_path, monkeypatch, *, keep_warm, waiting_entries):
@@ -154,6 +190,7 @@ def _keep_warm_service(tmp_path, monkeypatch, *, keep_warm, waiting_entries):
     store = FakeJobStore(job)
     svc = _make_service(tmp_path, monkeypatch, store)
     svc.config["workflow"]["arbitration_llm"]["keep_warm"] = keep_warm
+    svc.config["workflow"]["arbitration_llm"]["stop_after_pipeline"] = True
     svc.runner.vram.arbitrage_running = True
     monkeypatch.setattr(
         pipeline_service.QueueStore, "get_next_candidates",
@@ -184,7 +221,7 @@ def test_keep_warm_arrete_quand_la_file_est_vide(tmp_path, monkeypatch):
 
 
 def test_sans_keep_warm_comportement_historique(tmp_path, monkeypatch):
-    """Défaut (keep_warm absent/false) : arrêt systématique, la file n'est même pas lue."""
+    """stop_after_pipeline sans keep_warm : arrêt systématique, la file n'est même pas lue."""
     svc = _keep_warm_service(tmp_path, monkeypatch, keep_warm=False,
                              waiting_entries=[object()])
 
@@ -199,6 +236,7 @@ def test_keep_warm_erreur_de_file_retombe_sur_l_arret(tmp_path, monkeypatch):
     store = FakeJobStore(job)
     svc = _make_service(tmp_path, monkeypatch, store)
     svc.config["workflow"]["arbitration_llm"]["keep_warm"] = True
+    svc.config["workflow"]["arbitration_llm"]["stop_after_pipeline"] = True
     svc.runner.vram.arbitrage_running = True
 
     def _boom(limit=16):

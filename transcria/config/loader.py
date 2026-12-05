@@ -742,10 +742,13 @@ _DEFAULT_CONFIG = {
             # Même garde-fou pour la correction (cf. summary_llm ci-dessus).
             "timeout_seconds": 7200,
             "opencode_bin": "opencode",
-            # Ne pas arrêter la LLM en fin de pipeline tant que des jobs attendent en
-            # file : le suivant la réutilise chaude (~17 s de démarrage llama.cpp
-            # économisées ; en vLLM, des minutes — recommandé true dans ce cas).
-            # false = comportement historique (arrêt systématique).
+            # Arrêter la LLM en fin de pipeline (rendre la VRAM tout de suite). Défaut
+            # false : elle reste chargée, le job suivant la réutilise ; la VRAM est rendue à
+            # la demande (une LLM inactive LANCÉE PAR TranscrIA est arrêtée quand un
+            # STT/une diarisation en a besoin). Une LLM démarrée ailleurs n'est jamais arrêtée.
+            "stop_after_pipeline": False,
+            # Avec stop_after_pipeline: true seulement — sauter l'arrêt tant que des jobs
+            # attendent en file (le suivant la réutilise chaude).
             "keep_warm": False,
             # Pré-lancer la LLM dès l'étape ANALYSE du wizard : les secondes de
             # démarrage s'absorbent pendant la saisie. false = comportement historique.

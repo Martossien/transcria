@@ -238,6 +238,7 @@ def test_reclaim_stops_idle_llm_when_lock_free(app, owner_id, monkeypatch, tmp_p
         runner = WorkflowRunner(JobStore, _cfg(tmp_path))
         stopped = {"n": 0}
         monkeypatch.setattr(runner.vram, "is_arbitrage_llm_running", lambda: True)
+        monkeypatch.setattr(runner.vram, "owns_arbitrage_llm", lambda: True)  # lancée par TranscrIA
         monkeypatch.setattr(runner.allocator, "try_acquire_llm", lambda *a, **k: True)   # verrou libre
         monkeypatch.setattr(runner.allocator, "release_llm", lambda *a, **k: None)
         monkeypatch.setattr(runner.vram, "stop_arbitrage_llm", lambda: stopped.__setitem__("n", stopped["n"] + 1) or True)

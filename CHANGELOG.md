@@ -185,6 +185,15 @@ modèle de données peuvent évoluer sans garantie de rétrocompatibilité jusqu
   appelait `/status` en POST (405) et rechargeait la page à l'instant ; et le bandeau d'attente affichait
   l'état brut du job (« analyzed ») — il nomme désormais l'étape en file (`execution_mode`, champ additif
   de `GET /api/jobs/<id>/status`). Banc : `scripts/bench/summary_queue_walkthrough.py`.
+- **TranscrIA n'arrête plus une LLM d'arbitrage qu'il n'a pas lancée, et la laisse chargée
+  après un traitement.** Vécu : une LLM servie par un service systemd était arrêtée en fin de
+  traitement ; sortie propre ⇒ pas de relance (`Restart=on-failure`) ⇒ rechargement manuel.
+  Désormais (1) la fin de pipeline ne l'arrête plus par défaut (`workflow.arbitration_llm.
+  stop_after_pipeline: false`) : le job suivant la réutilise, la VRAM est rendue à la demande
+  quand un STT/une diarisation en manque ; (2) seule une LLM LANCÉE par TranscrIA (registre de
+  PID persistant, session du lanceur) est arrêtée, en fin de pipeline comme à la récupération
+  de VRAM — un serveur démarré ailleurs est consommé, jamais arrêté (le job attend, l'admin est
+  alerté). `stop_after_pipeline: true` rétablit l'arrêt systématique.
 
 - **Filet déterministe du lexique : plus de substitution faussée par une saisie humaine.** Vécu sur
   un job réel (LLM cloud, 2026-11-08) : une fiche de l'étape 6 portait « Cloud » comme variante d'un

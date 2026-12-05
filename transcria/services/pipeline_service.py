@@ -385,6 +385,12 @@ class PipelineService:
         if not pipeline_admission.llm_uses_local_resources(self.config):
             # Fournisseur externe : rien ne tourne ici — ni verrou, ni sonde, ni arrêt.
             return
+        if not self._stop_after_pipeline():
+            # Défaut : la LLM reste chargée — le job suivant la réutilise (CAS A). La VRAM
+            # est rendue À LA DEMANDE : la récupération d'admission/de phase arrête une LLM
+            # inactive que NOUS avons lancée quand un STT/une diarisation en a besoin.
+            logger.debug("[pipeline] LLM arbitrage laissée chargée en fin de pipeline")
+            return
         allocator = self.runner.allocator
         if not allocator.try_acquire_llm(self._LLM_STOP_OWNER):
             logger.info("[pipeline] LLM arbitrage utilisée par un autre job — arrêt de fin de pipeline sauté")
@@ -397,18 +403,28 @@ class PipelineService:
                 # des jobs attendent → le suivant réutilise l'instance chaude (CAS A),
                 # ~17 s de démarrage llama.cpp économisées par job (minutes en vLLM).
                 logger.info("[pipeline] LLM arbitrage gardée chaude — des jobs attendent en file")
+            elif not self.runner.vram.owns_arbitrage_llm():
+                logger.info("[pipeline] LLM arbitrage non lancée par TranscrIA "
+                            "(service système…) — jamais arrêtée par TranscrIA")
             else:
                 logger.info("[pipeline] Arrêt LLM arbitrage en fin de pipeline")
                 self.runner.vram.stop_arbitrage_llm()
         finally:
             allocator.release_llm(self._LLM_STOP_OWNER)
 
+    def _stop_after_pipeline(self) -> bool:
+        """`workflow.arbitration_llm.stop_after_pipeline` (défaut false) : arrêter la LLM
+        en fin de pipeline pour rendre la VRAM tout de suite (comportement historique)."""
+        return bool(self._arbitration_llm_cfg().get("stop_after_pipeline", False))
+
+    def _arbitration_llm_cfg(self) -> dict:
+        return self.config.get("workflow", {}).get("arbitration_llm", {}) or {}
+
     def _keep_llm_warm_for_queue(self) -> bool:
         """True si `workflow.arbitration_llm.keep_warm` est actif ET que la file
         contient au moins un job en attente. Toute erreur (base indisponible…)
         retombe sur False = comportement historique (arrêt)."""
-        llm_cfg = self.config.get("workflow", {}).get("arbitration_llm", {}) or {}
-        if not llm_cfg.get("keep_warm", False):
+        if not self._arbitration_llm_cfg().get("keep_warm", False):
             return False
         try:
             return bool(QueueStore.get_next_candidates(limit=1))

@@ -73,9 +73,13 @@ class _Lock:
 
 
 class _Vram:
-    def __init__(self, running: bool):
+    def __init__(self, running: bool, owned: bool = True):
         self._running = running
+        self._owned = owned
         self.stopped = False
+
+    def owns_arbitrage_llm(self) -> bool:
+        return self._owned
 
     def is_arbitrage_llm_running(self) -> bool:
         return self._running
@@ -97,6 +101,14 @@ class TestStopIdleArbitrageLlm:
         lock, vram = _Lock(free=False), _Vram(running=True)
         assert stop_idle_arbitrage_llm(lock, vram) is False
         assert vram.stopped is False
+
+    def test_jamais_une_llm_lancee_ailleurs(self):
+        """Serveur démarré hors de TranscrIA (service système) : consommé, jamais arrêté,
+        même inactif et même si la VRAM manque — le job attend, le verrou n'est pas pris."""
+        lock, vram = _Lock(free=True), _Vram(running=True, owned=False)
+        assert stop_idle_arbitrage_llm(lock, vram) is False
+        assert vram.stopped is False
+        assert lock.released is False
 
     def test_rien_a_faire_si_eteinte(self):
         lock, vram = _Lock(free=True), _Vram(running=False)

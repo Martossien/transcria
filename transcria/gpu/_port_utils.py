@@ -119,6 +119,11 @@ def _process_name(pid: int) -> str:
         return ""
 
 
+def listening_pids(port: int) -> list[int]:
+    """PID qui écoutent sur `port` (lsof) — lève si lsof est indisponible."""
+    return _listening_pids(port)
+
+
 def _listening_pids(port: int) -> list[int]:
     import subprocess
 

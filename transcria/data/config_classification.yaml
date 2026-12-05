@@ -369,6 +369,7 @@ deferred:
 - workflow.arbitration_llm.keep_warm
 - workflow.arbitration_llm.opencode_bin
 - workflow.arbitration_llm.prelaunch_at_analyze
+- workflow.arbitration_llm.stop_after_pipeline
 - workflow.arbitration_llm.timeout_seconds
 - workflow.audio_denoise.backend
 - workflow.audio_canonical_16k.enabled

@@ -13,6 +13,7 @@ fait que dériver le chemin et lire, il n'arbitre rien.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 from transcria.config.loader import default_at
@@ -47,3 +48,47 @@ def tracked_pids(config: dict) -> set[int]:
         except (TypeError, ValueError):
             continue
     return out
+
+
+# Libellé sous lequel `VRAMManager.launch_arbitrage_llm` trace la LLM qu'il lance.
+ARBITRAGE_PID_LABEL = "arbitrage_llm"
+
+
+def tracked_pids_labelled(config: dict, label: str) -> set[int]:
+    """PID tracés sous `label` — vide en cas de fichier absent/illisible."""
+    try:
+        raw = json.loads(pid_file_path(config).read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return set()
+    if not isinstance(raw, dict):
+        return set()
+    out: set[int] = set()
+    for pid_str, value in raw.items():
+        if value != label:
+            continue
+        try:
+            out.add(int(pid_str))
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def launched_by_us(listeners: list[int], owners: set[int], getsid: Callable[[int], int]) -> bool:
+    """Un des process qui écoutent a-t-il été lancé par TranscrIA ?
+
+    Le lanceur est démarré dans une NOUVELLE session (``start_new_session``) : son PID est
+    l'identifiant de session de tout ce qu'il engendre — script bash, ``exec`` du serveur,
+    enfants. Un serveur démarré ailleurs (service système, terminal, autre outil) a une
+    autre session : il n'est jamais à nous. Dans le doute (session illisible), non.
+    """
+    if not owners:
+        return False
+    for pid in listeners:
+        if pid in owners:
+            return True
+        try:
+            if getsid(pid) in owners:
+                return True
+        except OSError:
+            continue
+    return False

@@ -101,15 +101,23 @@ son redémarrage. Module : `transcria/llm_cloud/activation.py` (plan pur + appli
 | 32-64 Go (multi-GPU) | Ollama ou llama.cpp | 35b Q4_K_M Ollama validé (Tests 1/5/8, 98/100) ; llama.cpp Q8 = 97/100 |
 | Split (frontale + nœud) | **vLLM** | TP auto, FP8, batching, 100/100 (Test 4) |
 
-### Cycle de vie : garder la LLM chaude (`workflow.arbitration_llm.keep_warm`)
+### Cycle de vie : la LLM reste chargée (`workflow.arbitration_llm.stop_after_pipeline`)
 
-Par défaut, la fin de chaque pipeline **arrête** la LLM (restitution de VRAM). Avec
-`keep_warm: true`, l'arrêt est sauté tant que des jobs attendent en file — le
-suivant réutilise l'instance chaude (CAS A). Le coût d'un redémarrage dépend du
-moteur : **~17 s** en llama.cpp (mesuré), **des minutes** en vLLM local piloté par
-script (init moteur + graphes CUDA + poids) — `keep_warm: true` est donc
-**fortement recommandé avec vLLM local**. Ollama recharge seulement le modèle
-(démon persistant) ; la LLM `http` distante n'est jamais arrêtée par TranscrIA.
+Depuis 0.4.8, la fin d'un pipeline **n'arrête plus** la LLM : le job suivant la
+réutilise (CAS A). La VRAM est rendue **à la demande** : quand un STT ou une
+diarisation en manque, une LLM **inactive lancée par TranscrIA** est arrêtée
+(récupération à l'admission et en cours de phase), puis relancée à la phase LLM
+suivante. Une LLM démarrée **ailleurs** — service systemd, terminal, autre outil —
+est consommée et **jamais arrêtée** : TranscrIA reconnaît la sienne par le registre
+de PID persistant (session du lanceur), qui survit aux redémarrages du service.
+Avant, l'arrêt de fin de pipeline éteignait aussi un serveur systemd ; sortie
+propre ⇒ pas de relance (`Restart=on-failure`) ⇒ rechargement manuel.
+
+`stop_after_pipeline: true` rétablit l'arrêt systématique (VRAM rendue aussitôt) ;
+`keep_warm: true` le saute alors tant que des jobs attendent en file. Le coût d'un
+redémarrage dépend du moteur : **~17 s** en llama.cpp (mesuré), **des minutes** en
+vLLM local piloté par script. Ollama recharge seulement le modèle (démon
+persistant) ; la LLM `http` distante n'est jamais arrêtée par TranscrIA.
 S'ajoute `prelaunch_at_analyze: true` (pré-lancement dès l'étape analyse du
 wizard) pour absorber le démarrage pendant la saisie.
 

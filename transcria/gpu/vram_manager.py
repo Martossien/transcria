@@ -8,7 +8,7 @@ from typing import IO
 from transcria.config.gpu_calibration import apply_gpu_calibration
 from transcria.config.loader import default_at
 from transcria.gpu import inventory, pid_registry
-from transcria.gpu._port_utils import generation_confirmed, kill_port_listeners
+from transcria.gpu._port_utils import generation_confirmed, kill_port_listeners, listening_pids
 from transcria.gpu._port_utils import is_port_open as _check_port_open
 from transcria.gpu.arbitrage_endpoint import (
     arbitrage_auth_headers,
@@ -501,7 +501,7 @@ class VRAMManager:
                 from transcria.queue.allocator import GPUAllocator
 
                 GPUAllocator.get_instance(self.config).register_pid(
-                    proc.pid, "arbitrage_llm"
+                    proc.pid, pid_registry.ARBITRAGE_PID_LABEL
                 )
             except Exception:
                 logger.debug("Tracking PID LLM indisponible", exc_info=True)
@@ -671,6 +671,28 @@ class VRAMManager:
                 provider, endpoint,
             )
         return ready
+
+    def owns_arbitrage_llm(self) -> bool:
+        """La LLM qui écoute sur le port a-t-elle été lancée par TranscrIA ?
+
+        Seule une LLM lancée par nous (registre de PID persistant, survit aux redémarrages
+        du service) est arrêtée quand elle est inactive. Un serveur démarré ailleurs
+        (service système, terminal…) est consommé, jamais arrêté : l'arrêter le laissait
+        éteint (sortie propre ⇒ pas de relance systemd) et demandait un rechargement manuel.
+        Ollama : toujours vrai — « arrêter » n'y est qu'un déchargement, le démon reste.
+        """
+        if self._backend_is_ollama():
+            return True
+        owners = pid_registry.tracked_pids_labelled(self.config, pid_registry.ARBITRAGE_PID_LABEL)
+        if self._arbitrage_llm_pid is not None:
+            owners.add(self._arbitrage_llm_pid)
+        if not owners:
+            return False
+        try:
+            listeners = listening_pids(self.arbitrage_llm_port)
+        except Exception:  # noqa: BLE001 — sonde illisible : dans le doute, pas à nous
+            return False
+        return pid_registry.launched_by_us(listeners, owners, os.getsid)
 
     def stop_arbitrage_llm(self) -> bool:
         """Arrête la LLM d'arbitrage via le script d'arrêt, puis kill port en fallback."""
