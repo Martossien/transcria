@@ -20,7 +20,14 @@ from pathlib import Path
 
 from transcria.installer.audiocpp_phase import install_prebuilt_audiocpp
 from transcria.installer.console import Console
-from transcria.models_catalog import ModelSpec, disk_free_bytes, resolve_hf_home, resolve_models_dir, resolve_runtimes_dir
+from transcria.models_catalog import (
+    ModelSpec,
+    disk_free_bytes,
+    gguf_split_parts,
+    resolve_hf_home,
+    resolve_models_dir,
+    resolve_runtimes_dir,
+)
 
 STATUS_DIRNAME = ".downloads"
 
@@ -71,8 +78,9 @@ def _repo_total_bytes(spec: ModelSpec, token: str | None) -> int:
     from huggingface_hub import HfApi
 
     info = HfApi().repo_info(spec.repo_id, files_metadata=True, token=token or None)
+    wanted = set(gguf_split_parts(spec.file)) if spec.file else None
     return sum((s.size or 0) for s in (info.siblings or [])
-               if spec.file is None or s.rfilename == spec.file)
+               if wanted is None or s.rfilename in wanted)
 
 
 def _configure_hf_transfer() -> bool:
@@ -183,13 +191,15 @@ def run_download(
         elif spec.kind == "gguf":
             if not spec.file:
                 raise ValueError("modèle GGUF sans nom de fichier")
-            gguf_file: str = spec.file  # figé après la garde (mypy ne narrowe pas dans la closure)
+            # GGUF découpé (paliers Qwen4 : poids + table n-gram) : toutes les parties.
+            gguf_parts = gguf_split_parts(spec.file)
 
             def _fetch() -> None:
                 from huggingface_hub import hf_hub_download
 
-                hf_hub_download(repo_id=spec.repo_id, filename=gguf_file,
-                                local_dir=str(models_dir / spec.target_subdir), token=token or None)
+                for part in gguf_parts:
+                    hf_hub_download(repo_id=spec.repo_id, filename=part,
+                                    local_dir=str(models_dir / spec.target_subdir), token=token or None)
 
             _fetch_with_hf_transfer_fallback(_fetch, hf_fast)
         else:

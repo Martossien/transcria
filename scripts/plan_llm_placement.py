@@ -32,6 +32,7 @@ from transcria.gpu.llm_placement import (  # noqa: E402
     evaluate_calibration,
     plan_for_tier,
     recommend,
+    system_ram_mb,
 )
 
 
@@ -230,9 +231,10 @@ def cmd_plan(args: argparse.Namespace) -> int:
         return 2
 
     if args.tier:
-        placement = plan_for_tier(args.tier, sizes, safety_margin_mb=args.margin)
+        placement = plan_for_tier(args.tier, sizes, safety_margin_mb=args.margin,
+                                  ram_total_mb=system_ram_mb())
     else:
-        placement = recommend(sizes, safety_margin_mb=args.margin)
+        placement = recommend(sizes, safety_margin_mb=args.margin, ram_total_mb=system_ram_mb())
 
     if args.format == "json":
         print(json.dumps(_placement_to_dict(placement), ensure_ascii=False, indent=2))

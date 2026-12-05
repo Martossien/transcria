@@ -32,8 +32,9 @@ ARG CUDA_IMAGE=nvidia/cuda:12.8.1-devel-ubuntu24.04
 ARG TORCH_CUDA_TAG=cu130
 # Tag llama.cpp (semver upstream depuis 2026-08 ; tout vX.Y.Z descend de b9630, seuil des archis
 # gated-delta des paliers — cf. scripts/arbitrage_profiles/). Même release que le binaire
-# précompilé épinglé par install.sh.
-ARG LLAMA_CPP_REF=v0.8.0
+# précompilé épinglé par install.sh. v1.1.1 (2026-12-04) = premier tag qui charge Qwen4
+# (« model: qwen4 », archi qwen4exp) des paliers 48/64 Go.
+ARG LLAMA_CPP_REF=v1.1.1
 
 # ── Étage builder-llama : compile llama-server (CUDA) ───────────────────────────
 FROM ${CUDA_IMAGE} AS llama-builder

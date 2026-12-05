@@ -9,6 +9,7 @@ l'entrypoint conteneur (``deploy/entrypoint``).
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,6 +25,31 @@ class LlmTierMetadata:
     label: str
     context: int = 0
     est_gb: float = 0.0  # taille déclarée au catalogue ; 0 = heuristique par nom de quant
+    ram_gb: float = 0.0  # RAM système tenue par le modèle (table n-gram Qwen4) ; 0 = aucune
+    min_llama_build: int = 0      # llama.cpp minimal propre au modèle (0 = seuil général)
+    min_llama_semver: str = ""
+
+
+# GGUF découpé par llama.cpp (gguf-split) : « <nom>-00001-of-00002.gguf ». llama-server
+# charge les parties suivantes tout seul à partir de la première — elles doivent toutes
+# être présentes. Les paliers Qwen4 en dépendent : la 2ᵉ partie y est la table n-gram.
+_GGUF_SPLIT_RE = re.compile(r"^(?P<stem>.*)-(?P<idx>\d{5})-of-(?P<total>\d{5})\.gguf$")
+
+
+def gguf_split_parts(filename: str) -> list[str]:
+    """Toutes les parties d'un GGUF découpé, dans l'ordre ; ``[filename]`` sinon.
+
+    Le préfixe de dossier du dépôt (``UD-Q8_K_XL/…``) est conservé tel quel."""
+    match = _GGUF_SPLIT_RE.match(filename)
+    if not match:
+        return [filename]
+    total = match["total"]
+    return [f"{match['stem']}-{i:05d}-of-{total}.gguf" for i in range(1, int(total) + 1)]
+
+
+def _display_stem(file: str) -> str:
+    """Nom lisible : sans dossier ni suffixe de partie (« -00001-of-00002 »)."""
+    return re.sub(r"-\d{5}-of-\d{5}$", "", Path(file).stem)
 
 
 def _llamacpp_engine() -> dict:
@@ -41,10 +67,13 @@ def _build_llamacpp_tables() -> tuple[dict[str, int], dict[str, list[int]], dict
         gpu_idx[key] = list(range(int(tier.get("gpus", 1))))
         m = tier["model"]
         ctx = int(tier.get("context", 0))
+        min_llama = tier.get("min_llama") or {}
         meta[tid] = LlmTierMetadata(
             tier=tid, repo=m["repo"], file=m["file"], directory=m["dir"],
-            label=f"{Path(m['file']).stem} ({ctx // 1024}K ctx)", context=ctx,
-            est_gb=float(m.get("est_gb", 0.0)),
+            label=f"{_display_stem(m['file'])} ({ctx // 1024}K ctx)", context=ctx,
+            est_gb=float(m.get("est_gb", 0.0)), ram_gb=float(m.get("ram_gb", 0.0)),
+            min_llama_build=int(min_llama.get("build", 0)),
+            min_llama_semver=str(min_llama.get("semver", "")),
         )
     return vram, gpu_idx, meta
 

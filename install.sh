@@ -1572,7 +1572,9 @@ else
 
         LLAMA_SRV=""; LLAMA_LD_HINT=""
         _ll_warn=$(mktemp 2>/dev/null || echo "/tmp/transcria_llama.$$")
-        _ll_out=$(arbitrage_helper --llama-detect --repo-root "$INSTALL_DIR" 2>"$_ll_warn")
+        _ll_out=$(arbitrage_helper --llama-detect --repo-root "$INSTALL_DIR" \
+            --llama-min-build "${LLM_MIN_LLAMA_BUILD:-0}" \
+            --llama-min-semver "${LLM_MIN_LLAMA_SEMVER:-}" 2>"$_ll_warn")
         eval_prefixed_shell_assignments LLAMA "$_ll_out"
         LLAMA_SRV="${LLAMA_SERVER:-}"
         LLAMA_LD_HINT="${LLAMA_LD_LIBRARY_PATH:-}"
@@ -1598,9 +1600,11 @@ else
         # CUDA 12.8, amd64) — évite d'exiger nvcc sur une distro vierge.
         # En interactif, on propose le téléchargement si aucun binaire n'est trouvé.
         if [[ -z "$LLAMA_SRV" ]]; then
-            _AIDOCK_TAG="v0.8.0"
+            # v1.1.1 : premier tag qui charge Qwen4 (paliers 48/64 Go). Empreinte = digest
+            # publié par la release (API GitHub, 2026-12-05), revérifié au téléchargement.
+            _AIDOCK_TAG="v1.1.1"
             _AIDOCK_CUDA="12.8"
-            _AIDOCK_SHA256="3720c93df5f3cc246838c4cbdf342db5021d51b17445370f1db2ecc4c973a076"
+            _AIDOCK_SHA256="856a7ca670648fc7b7b2aa8d8b9afc1f4ffda3e27d68f98f2abb7b5cf27d6b30"
             _AIDOCK_DEST="$INSTALL_DIR/vendor/llama"
             _DO_PREBUILT=false
             if [[ "$NON_INTERACTIVE" = true ]]; then
@@ -1643,7 +1647,14 @@ else
             --label "$LLM_LABEL" \
             --repo "$REPO")
 
-        if [[ -f "$DEST/$GG" ]]; then
+        # GGUF découpé (paliers Qwen4 : poids + table n-gram) : TOUTES les parties sont
+        # requises — llama-server charge les suivantes à partir de la première.
+        read -r -a _LLM_PARTS <<< "${LLM_FILES:-$GG}"
+        _LLM_ALL_PRESENT=true
+        for _LLM_PART in "${_LLM_PARTS[@]}"; do
+            [[ -f "$DEST/$_LLM_PART" ]] || _LLM_ALL_PRESENT=false
+        done
+        if [[ "$_LLM_ALL_PRESENT" == true ]]; then
             log_llm_setup_event model-present "$DEST/$GG"
         elif [[ "$NON_INTERACTIVE" = true ]] || ask_yn "$LLM_DOWNLOAD_PROMPT"; then
             # En non-interactif, on télécharge automatiquement le GGUF (contrat install.sh
@@ -1656,7 +1667,7 @@ else
             else
                 if [[ -n "${CURRENT_HF_TOKEN:-}" ]]; then export HF_TOKEN="$CURRENT_HF_TOKEN"; fi
                 log_llm_setup_event download-start "$GG" "" "" "" "$HF_DL" "$DEST"
-                if run_indented "$HF_DL" download "$REPO" "$GG" --local-dir "$DEST"; then
+                if run_indented "$HF_DL" download "$REPO" "${_LLM_PARTS[@]}" --local-dir "$DEST"; then
                     log_llm_setup_event model-downloaded "$DEST/$GG"
                 else
                     log_llm_setup_event download-failed

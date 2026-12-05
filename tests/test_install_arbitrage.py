@@ -340,11 +340,15 @@ def test_get_tier_metadata_rejects_unknown_tier():
 def test_render_tier_metadata_shell_is_filterable():
     rendered = render_tier_metadata_shell("48")
 
-    assert "LLM_REPO='unsloth/Qwen3.6-35B-A3B-GGUF'" in rendered
-    assert "LLM_FILE='Qwen3.6-35B-A3B-UD-Q6_K.gguf'" in rendered
-    assert "LLM_DIR='Qwen3.6-35B-A3B-UD-Q6_K'" in rendered
-    assert "LLM_LABEL='Qwen3.6-35B-A3B-UD-Q6_K (256K ctx)'" in rendered
+    assert "LLM_REPO='unsloth/Qwen4-35B-A3B-GGUF'" in rendered
+    assert "LLM_FILE='UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf'" in rendered
+    assert "LLM_DIR='Qwen4-35B-A3B-GGUF'" in rendered
+    assert "LLM_LABEL='Qwen4-35B-A3B-UD-Q6_K_XL (256K ctx)'" in rendered
     assert "LLM_CONTEXT=262144" in rendered
+    # Chaque ligne passe le filtre d'install.sh (eval_prefixed_shell_assignments).
+    import re
+    pattern = re.compile(r"^LLM_[A-Z_]+=(\"[^\"]*\"|'[^']*'|[A-Za-z0-9_./:+,=-]*)$")
+    assert all(pattern.match(line) for line in rendered.splitlines() if line)
 
 
 def test_select_download_client_prefers_hf(monkeypatch):

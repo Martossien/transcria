@@ -30,7 +30,7 @@
 
 ARG CUDA_IMAGE=nvidia/cuda:12.8.1-devel-ubuntu24.04
 ARG TORCH_CUDA_TAG=cu130
-ARG LLAMA_CPP_REF=v0.8.0
+ARG LLAMA_CPP_REF=v1.1.1
 
 # ── Étage builder-llama : compile llama-server (CUDA) — identique à allinone-gpu ─────────────
 FROM ${CUDA_IMAGE} AS llama-builder

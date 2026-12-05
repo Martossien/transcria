@@ -17,6 +17,7 @@ GPU (cf. ``tests/test_llm_placement.py``, qui rejoue tout l'univers des cartes N
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from math import ceil
 
@@ -32,6 +33,19 @@ DEFAULT_SAFETY_MARGIN_MB = 1500
 # Seuil de dérive déclaré/mesuré (en %) au-delà duquel on alerte (calibration périmée).
 DEFAULT_DRIFT_PCT = 15
 
+# RAM système laissée au reste APRÈS la part RAM de la LLM (table n-gram Qwen4) : le service,
+# les modèles STT/diarisation chargés côté CPU, le cache disque. Une machine qui ne la tient
+# pas se voit proposer le palier inférieur (sans table) — jamais un swap silencieux.
+DEFAULT_RAM_MARGIN_MB = 16384
+
+
+def system_ram_mb() -> int | None:
+    """RAM physique totale (Mio), sans dépendance ; None si illisible (contrôle sauté)."""
+    try:
+        return int(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // (1024 * 1024))
+    except (AttributeError, OSError, ValueError):
+        return None
+
 
 @dataclass(frozen=True)
 class Tier:
@@ -42,6 +56,7 @@ class Tier:
     profile_gpus: int  # nombre de cartes sur lesquelles le profil livré répartit le modèle
     ctx: int
     label: str
+    ram_mb: int = 0  # RAM système tenue par le modèle (table n-gram Qwen4, hors VRAM)
 
 
 # Empreintes mesurées — source : docs/archive/BENCH_LLM_PALIERS.md (Phase A + Phase B, 06/2026).
@@ -57,8 +72,13 @@ TIERS: tuple[Tier, ...] = (
     # Palier 32 Go (2026-09-30) : Qwen3.8-27B UD-Q5_K_M mesuré 28 462 Mio @196 608 KV q8
     # sur 2× RTX 3090 (llama.cpp v0.5.0) — arrondi 28 500 (le 3.6-27B pesait 29 168).
     Tier(32, 28500, 2, CTX_192K, "Qwen3.8-27B UD-Q5_K_M"),
-    Tier(48, 36000, 2, CTX_256K, "Qwen3.6-35B-A3B UD-Q6_K"),
-    Tier(64, 49000, 3, CTX_256K, "Qwen3.6-35B-A3B UD-Q8_K_XL"),
+    # Paliers 48/64 (2026-12-05) : Qwen4-35B-A3B — la table n-gram (2ᵉ partie du GGUF,
+    # 21 760 487 616 octets) reste en RAM système : ram_mb, hors empreinte VRAM. Mesuré
+    # 2026-12-05 (llama.cpp v1.1.1, 3090, @262 144 KV q8, sans MTP) : 48 = 17 908 + 17 017
+    # Mio ; 64 = 15 570 + 15 855 + 14 236 Mio ; RSS 21,6-21,7 Gio. Empreinte = carte la plus
+    # chargée × nb de cartes (le planner répartit à parts égales).
+    Tier(48, 36000, 2, CTX_256K, "Qwen4-35B-A3B UD-Q6_K_XL", ram_mb=20800),
+    Tier(64, 47600, 3, CTX_256K, "Qwen4-35B-A3B UD-Q8_K_XL", ram_mb=20800),
 )
 TIERS_BY_GB: dict[int, Tier] = {t.gb: t for t in TIERS}
 
@@ -98,6 +118,8 @@ def plan_for_tier(
     gpu_sizes_mb: list[int],
     *,
     safety_margin_mb: int = DEFAULT_SAFETY_MARGIN_MB,
+    ram_total_mb: int | None = None,
+    ram_margin_mb: int = DEFAULT_RAM_MARGIN_MB,
 ) -> Placement:
     """Planifie un palier DONNÉ sur une topologie donnée (tailles de cartes en Mio).
 
@@ -119,6 +141,22 @@ def plan_for_tier(
     footprint = tier.footprint_mb
     k = tier.profile_gpus
     warnings: list[str] = []
+
+    # ── RAM système (table n-gram gardée hors VRAM) ─────────────────────────────
+    if tier.ram_mb:
+        if ram_total_mb is None:
+            warnings.append(
+                f"RAM système non mesurée : ce palier en garde {tier.ram_mb} Mio hors VRAM "
+                f"(table n-gram) — prévoir au moins {tier.ram_mb + ram_margin_mb} Mio de RAM."
+            )
+        elif ram_total_mb < tier.ram_mb + ram_margin_mb:
+            return Placement(
+                tier.gb,
+                False,
+                f"RAM système insuffisante pour {tier.label} : {tier.ram_mb} Mio de table "
+                f"n-gram + {ram_margin_mb} de marge = {tier.ram_mb + ram_margin_mb} Mio requis, "
+                f"{ram_total_mb} Mio présents",
+            )
 
     # ── Palier mono-GPU ───────────────────────────────────────────────────────
     if k == 1:
@@ -194,6 +232,7 @@ def recommend(
     gpu_sizes_mb: list[int],
     *,
     safety_margin_mb: int = DEFAULT_SAFETY_MARGIN_MB,
+    ram_total_mb: int | None = None,
 ) -> Placement:
     """Plus grand palier réellement PLAÇABLE sur la topologie ; sinon infaisable (tier 0).
 
@@ -202,7 +241,8 @@ def recommend(
     """
     rejected: list[str] = []
     for tier in reversed(TIERS):  # du plus gourmand au plus léger
-        placement = plan_for_tier(tier.gb, gpu_sizes_mb, safety_margin_mb=safety_margin_mb)
+        placement = plan_for_tier(tier.gb, gpu_sizes_mb, safety_margin_mb=safety_margin_mb,
+                                  ram_total_mb=ram_total_mb)
         if placement.feasible:
             return Placement(
                 placement.tier_gb,

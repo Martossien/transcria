@@ -18,6 +18,7 @@ from transcria.gpu.llm_placement import (
     Placement,
     plan_for_tier,
     recommend,
+    system_ram_mb,
 )
 from transcria.installer.hardware import detect_nvidia_vram
 from transcria.installer.messages import t
@@ -34,6 +35,7 @@ from transcria.installer.tiers import (  # noqa: F401 — ré-exports
     _llamacpp_engine,
     find_tier_profile,
     get_tier_metadata,
+    gguf_split_parts,
     recommend_tier,
 )
 
@@ -77,7 +79,8 @@ def recommend_placement_tier(*, gpu_sizes_csv: str, total_vram_mb: int) -> Place
     """Recommande un palier en privilégiant le placement réel par carte."""
     sizes = parse_gpu_sizes_csv(gpu_sizes_csv)
     if sizes:
-        placement = recommend(sizes, safety_margin_mb=DEFAULT_SAFETY_MARGIN_MB)
+        placement = recommend(sizes, safety_margin_mb=DEFAULT_SAFETY_MARGIN_MB,
+                              ram_total_mb=system_ram_mb())
         tier = str(placement.tier_gb) if placement.feasible and placement.tier_gb else ""
         return PlacementRecommendation(
             tier=tier,
@@ -163,9 +166,14 @@ def render_tier_metadata_shell(tier: str) -> str:
         [
             f"LLM_REPO={_shell_quote(metadata.repo)}",
             f"LLM_FILE={_shell_quote(metadata.file)}",
+            # Toutes les parties à télécharger (GGUF découpé : poids + table n-gram Qwen4).
+            f"LLM_FILES={_shell_quote(' '.join(gguf_split_parts(metadata.file)))}",
             f"LLM_DIR={_shell_quote(metadata.directory)}",
             f"LLM_LABEL={_shell_quote(metadata.label)}",
             f"LLM_CONTEXT={metadata.context}",
+            # llama.cpp minimal propre au modèle (0/vide = seuil général du détecteur).
+            f"LLM_MIN_LLAMA_BUILD={metadata.min_llama_build}",
+            f"LLM_MIN_LLAMA_SEMVER={_shell_quote(metadata.min_llama_semver)}",
             "",
         ]
     )
@@ -365,12 +373,22 @@ def install_prebuilt_llama(
     return None
 
 
-def run_llama_detector(*, repo_root: Path, python_bin: str = sys.executable) -> tuple[str, str]:
-    """Exécute le détecteur avancé llama-server sans rendre l'installation bloquante."""
+def run_llama_detector(
+    *, repo_root: Path, python_bin: str = sys.executable, min_build: int = 0, min_semver: str = "",
+) -> tuple[str, str]:
+    """Exécute le détecteur avancé llama-server sans rendre l'installation bloquante.
+
+    ``min_build``/``min_semver`` : version exigée par le modèle du palier choisi (Qwen4 ⇒
+    v1.1.1) ; 0/vide = seuil général du détecteur."""
     detector = Path(repo_root) / "scripts" / "detect_llama_server.py"
+    cmd = [python_bin, str(detector), "--format", "shell"]
+    if min_build:
+        cmd += ["--min-build", str(min_build)]
+    if min_semver:
+        cmd += ["--min-semver", min_semver]
     try:
         result = subprocess.run(
-            [python_bin, str(detector), "--format", "shell"],
+            cmd,
             capture_output=True,
             text=True,
             check=False,
@@ -635,6 +653,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tier-info", action="store_true", help="rend les métadonnées shell d'un palier")
     parser.add_argument("--download-client", action="store_true", help="rend le client HuggingFace disponible pour télécharger la LLM")
     parser.add_argument("--llama-detect", action="store_true", help="lance le détecteur avancé llama-server")
+    parser.add_argument("--llama-min-build", type=int, default=0, help="build llama.cpp exigé par le palier")
+    parser.add_argument("--llama-min-semver", default="", help="version semver llama.cpp exigée par le palier")
     parser.add_argument("--llama-fallback", action="store_true", help="rend un fallback llama-server simple")
     parser.add_argument("--placement-plan", action="store_true", help="rend la recommandation de placement LLM")
     parser.add_argument("--apply-placement-calibration", action="store_true", help="écrit la calibration GPU depuis le placement LLM")
@@ -688,7 +708,8 @@ def main(argv: list[str] | None = None) -> int:
             print(render_download_client_shell(select_download_client()), end="")
             return 0
         if args.llama_detect:
-            stdout, stderr = run_llama_detector(repo_root=repo_root)
+            stdout, stderr = run_llama_detector(repo_root=repo_root, min_build=args.llama_min_build,
+                                                min_semver=args.llama_min_semver)
             print(stdout, end="")
             print(stderr, end="", file=sys.stderr)
             return 0

@@ -159,6 +159,10 @@ def detect_cuda(lib_names: list[str]) -> bool:
     return any(marker in name for name in lib_names for marker in _CUDA_LIB_MARKERS)
 
 
+def _semver_key(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in re.findall(r"\d+", version)[:3])
+
+
 def _worst(levels: list[str]) -> str:
     return max(levels, key=lambda lvl: _LEVEL_ORDER[lvl], default="ok")
 
@@ -177,6 +181,7 @@ def evaluate_runtime(
     min_build: int = MIN_BUILD,
     semver: str | None = None,
     semver_source: str = "self-report",
+    min_semver: str | None = None,
 ) -> RuntimeReport:
     """Rend un verdict sur un binaire à partir des faits déjà collectés.
 
@@ -186,7 +191,9 @@ def evaluate_runtime(
       - **version ⇒ WARN au pire** : le besoin ≥ seuil est RELATIF au modèle chargé
         (les archis gated-delta/gemma4 l'exigent ; un autre modèle marche sur une
         version plus vieille). L'arbre git fait foi (``describe_build``) ; un semver
-        upstream (``semver``) satisfait toujours le seuil ; à défaut, un
+        upstream (``semver``) satisfait le seuil général (tout tag vX.Y.Z descend de
+        b9630) — pas forcément celui d'un MODÈLE plus récent (``min_build`` + ``min_semver``
+        du palier, ex. Qwen4 ⇒ b12969 / v1.1.1) ; à défaut, un
         self-report < seuil reste un WARN (compteur non fiable — un vrai b9632 affiche
         579 ; un fork comme ik_llama numérote en tNNNN). Jamais un rejet sur un numéro.
       - **CUDA** : un build sans CUDA alors qu'on l'attend ⇒ WARN (utilisable mais
@@ -230,13 +237,20 @@ def evaluate_runtime(
         resolved_build = None
         build_source = semver_source
         resolved_version = f"v{semver}"
-        findings.append(
-            RuntimeFinding(
-                "ok",
-                f"version v{semver} — tag semver upstream, postérieur à b{min_build} "
-                "(tout tag vX.Y.Z en descend).",
+        if min_semver and _semver_key(semver) < _semver_key(min_semver):
+            findings.append(
+                RuntimeFinding(
+                    "warn",
+                    f"version v{semver} < v{min_semver} requise par le modèle du palier : "
+                    "son archi est plus récente, le chargement échouera (« unknown model "
+                    "architecture »). Mettez llama.cpp à jour ou choisissez un autre palier.",
+                )
             )
-        )
+        else:
+            seuil = f"v{min_semver}" if min_semver else f"b{min_build} (tout tag vX.Y.Z en descend)"
+            findings.append(
+                RuntimeFinding("ok", f"version v{semver} — tag semver upstream ≥ {seuil}.")
+            )
     elif version_build is not None:
         resolved_build = version_build
         build_source = "self-report"

@@ -39,7 +39,8 @@ from transcria.llm_tools.llama_runtime import (  # noqa: E402
 )
 
 
-def _run(cmd: list[str], *, merge_stderr: bool = False, timeout: int = 10) -> str | None:
+def _run(cmd: list[str], *, merge_stderr: bool = False, timeout: int = 10,
+         env: dict[str, str] | None = None) -> str | None:
     """Exécute une commande, renvoie stdout (str) ou None si indisponible/échec/timeout."""
     exe = shutil.which(cmd[0]) or (cmd[0] if os.path.isabs(cmd[0]) and os.access(cmd[0], os.X_OK) else None)
     if exe is None:
@@ -51,6 +52,7 @@ def _run(cmd: list[str], *, merge_stderr: bool = False, timeout: int = 10) -> st
             stderr=subprocess.STDOUT if merge_stderr else subprocess.PIPE,
             text=True,
             timeout=timeout,
+            env=env,
         )
     except (subprocess.TimeoutExpired, OSError):
         return None
@@ -140,9 +142,29 @@ def _suggest_ld_path(missing: list[str], resolved: dict[str, str]) -> str | None
     return None
 
 
-def collect_report(bin_path: str) -> tuple[RuntimeReport, str | None]:
+def launch_env(bin_path: str, base: dict[str, str] | None = None) -> dict[str, str]:
+    """Environnement de sonde IDENTIQUE à celui des profils d'arbitrage au lancement.
+
+    Les profils préfixent ``LD_LIBRARY_PATH`` par ``LLAMA_LD_LIBRARY_PATH`` puis par le
+    répertoire du binaire (précompilé ai-dock : ses ``.so`` sont à côté, son RUNPATH pointe
+    vers le dossier de build d'origine). Sonder sans ce préfixe déclarait « ne se chargera
+    pas » un binaire qui démarre (vécu : ai-dock v1.1.1, ``libllama-server-impl.so``).
+    """
+    env = dict(os.environ if base is None else base)
+    parts = [str(Path(bin_path).parent)]
+    if env.get("LLAMA_LD_LIBRARY_PATH"):
+        parts.append(env["LLAMA_LD_LIBRARY_PATH"])
+    if env.get("LD_LIBRARY_PATH"):
+        parts.append(env["LD_LIBRARY_PATH"])
+    env["LD_LIBRARY_PATH"] = ":".join(parts)
+    return env
+
+
+def collect_report(bin_path: str, *, min_build: int = MIN_BUILD,
+                   min_semver: str | None = None) -> tuple[RuntimeReport, str | None]:
     """Collecte les faits sur un binaire et rend (verdict, hint LD_LIBRARY_PATH)."""
-    version_out = _run([bin_path, "--version"], merge_stderr=True, timeout=15)
+    env = launch_env(bin_path)
+    version_out = _run([bin_path, "--version"], merge_stderr=True, timeout=15, env=env)
     version_build, version_commit = parse_version_output(version_out)
 
     describe_build = describe_ahead = None
@@ -161,11 +183,13 @@ def collect_report(bin_path: str) -> tuple[RuntimeReport, str | None]:
                 semver, semver_source = git_semver, "git"
     describe_ahead = describe_ahead or 0
 
-    ldd_out = _run(["ldd", bin_path], timeout=15)
+    ldd_out = _run(["ldd", bin_path], timeout=15, env=env)
     resolved, missing = parse_ldd_output(ldd_out)
     has_cuda = detect_cuda(list(resolved) + missing)
 
     report = evaluate_runtime(
+        min_build=min_build,
+        min_semver=min_semver,
         path=bin_path,
         version_build=version_build,
         version_commit=version_commit,
@@ -185,10 +209,11 @@ def _icon(level: str) -> str:
     return {"ok": "✓", "warn": "⚠", "critical": "✗"}.get(level, "•")
 
 
-def _print_human(report: RuntimeReport, hint: str | None, others: list[str]) -> None:
+def _print_human(report: RuntimeReport, hint: str | None, others: list[str], *,
+                 required: str = f"b{MIN_BUILD}") -> None:
     head = _icon(report.level)
     print(f"{head} llama-server : {report.path}")
-    print(f"  version : {report.resolved_version} (source : {report.build_source}) — requis ≥ b{MIN_BUILD}")
+    print(f"  version : {report.resolved_version} (source : {report.build_source}) — requis ≥ {required}")
     print(f"  CUDA    : {'oui' if report.has_cuda else 'non'}")
     for f in report.findings:
         print(f"  {_icon(f.level)} {f.message}")
@@ -248,6 +273,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Détecte et qualifie llama-server (runtime LLM d'arbitrage).")
     parser.add_argument("--bin", help="Chemin d'un binaire précis (sinon recherche automatique).")
     parser.add_argument("--format", choices=("human", "shell", "json"), default="human")
+    parser.add_argument("--min-build", type=int, default=MIN_BUILD,
+                        help="Build minimal exigé par le modèle du palier (défaut : seuil général).")
+    parser.add_argument("--min-semver", default="",
+                        help="Version semver minimale exigée par le modèle du palier (ex. 1.1.1).")
     args = parser.parse_args(argv)
 
     try:
@@ -263,14 +292,16 @@ def main(argv: list[str] | None = None) -> int:
                 return _emit_not_found(args.format)
             chosen, others = execs[0], execs[1:]
 
-        report, hint = collect_report(chosen)
+        report, hint = collect_report(chosen, min_build=args.min_build,
+                                      min_semver=args.min_semver or None)
 
         if args.format == "shell":
             _print_shell(report, hint)
         elif args.format == "json":
             print(json.dumps(_report_to_dict(report, hint), ensure_ascii=False, indent=2))
         else:
-            _print_human(report, hint, others)
+            required = f"v{args.min_semver}" if args.min_semver else f"b{args.min_build}"
+            _print_human(report, hint, others, required=required)
 
         return 0 if report.usable else 2
     except Exception as exc:  # robustesse : jamais d'exception non gérée vers l'appelant

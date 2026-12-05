@@ -148,6 +148,27 @@ modèle de données peuvent évoluer sans garantie de rétrocompatibilité jusqu
   (ne sera pas appliquée), variante fréquente dans le texte (mot courant ?). L'écran dit ce que le
   code fera. JS dans `static/js/lexicon_hints.js` ; banc Playwright `scripts/bench/lexicon_step_walkthrough.py`.
 
+#### Qwen4-35B-A3B sur les paliers 48 et 64 Go
+
+- **Paliers 48 et 64 Go : Qwen4-35B-A3B** (Apache-2.0, 3B actifs) remplace Qwen3.6-35B-A3B
+  (UD-Q6_K_XL sur 2 cartes, UD-Q8_K_XL sur 3). Qualifié sur une réunion réelle déjà traitée par
+  Qwen3.6, Qwen3.8 et une LLM cloud : E2E 17/17, livrables relus côte à côte. Les anciens
+  profils restent pour les installations existantes ; 8 à 32 Go inchangés.
+- **GGUF en deux parties** : la 2ᵉ partie est une table n-gram de 21,8 Go gardée en **RAM
+  système** (VRAM mesurée : 45,6 Gio sur 3 cartes pour le 64, 34,9 Gio sur 2 cartes pour le 48 ;
+  RAM ≈ 21,7 Gio). Téléchargement (installateur, page Modèles) et contrôle de présence
+  couvrent toutes les parties ; le planificateur de placement refuse ces paliers sous
+  22 + 16 Go de RAM et propose le palier inférieur, avec la raison.
+- **llama.cpp v1.1.1** (premier tag qui charge Qwen4) : images Docker all-in-one et binaire
+  précompilé d'`install.sh` épinglés dessus ; le contrôle du binaire `llama-server` vérifie la
+  version exigée **par le modèle du palier** (`scripts/detect_llama_server.py --min-semver`),
+  plus seulement le seuil général. Le précompilé ai-dock v1.1.1 a été servi par le profil 48 Go
+  (mêmes VRAM, appel d'outil et débit que le build local). La tête MTP (plus rapide) n'est pas
+  activée : qualité avant vitesse.
+- **Détection de `llama-server`** : la sonde (`--version`, `ldd`) tourne avec le même
+  `LD_LIBRARY_PATH` que les profils (dossier du binaire en tête). Sans cela, le précompilé
+  v1.1.1, dont les `.so` sont à côté du binaire, était déclaré « ne se chargera pas » à tort.
+
 #### Retours utilisateurs
 
 - **Notifications** : bilan d'accueil admin (SMTP désactivé, hôte manquant, comptes sans
@@ -160,10 +181,19 @@ modèle de données peuvent évoluer sans garantie de rétrocompatibilité jusqu
 - Lexique : forme à écrire visible, priorités tolérantes, formes « A / B » signalées.
 - Plafond absolu des phases LLM porté à 7200 s (un agent qui produit n'est plus tué) ;
   inventaire VRAM sans contexte CUDA ; moteurs mis à jour (audio.cpp 0.9.3, parakeet.cpp,
-  llama.cpp 0.8.0, opencode 1.19.5) ; planchers de dépendances relevés.
+  llama.cpp 0.8.0 puis 1.1.1, opencode 1.19.5) ; planchers de dépendances relevés.
 
 ### Corrigé
 
+- **TranscrIA n'arrête plus une LLM d'arbitrage qu'il n'a pas lancée, et la laisse chargée
+  après un traitement.** Vécu : une LLM servie par un service systemd était arrêtée en fin de
+  traitement ; sortie propre ⇒ pas de relance (`Restart=on-failure`) ⇒ rechargement manuel.
+  Désormais (1) la fin de pipeline ne l'arrête plus par défaut (`workflow.arbitration_llm.
+  stop_after_pipeline: false`) : le job suivant la réutilise, la VRAM est rendue à la demande
+  quand un STT/une diarisation en manque ; (2) seule une LLM LANCÉE par TranscrIA (registre de
+  PID persistant, session du lanceur) est arrêtée, en fin de pipeline comme à la récupération
+  de VRAM — un serveur démarré ailleurs est consommé, jamais arrêté (le job attend, l'admin est
+  alerté). `stop_after_pipeline: true` rétablit l'arrêt systématique.
 - **Plus d'annotations de doute dans la synthèse livrée.** Vécu sur un job réel (LLM cloud) : la
   synthèse portait 25 parenthèses « (transcrit « X », probablement Y) » / « (probablement Z, à
   valider) », toutes retirées à la main. Trois défenses : le prompt de résumé l'interdit (v2.10, six
@@ -185,15 +215,6 @@ modèle de données peuvent évoluer sans garantie de rétrocompatibilité jusqu
   appelait `/status` en POST (405) et rechargeait la page à l'instant ; et le bandeau d'attente affichait
   l'état brut du job (« analyzed ») — il nomme désormais l'étape en file (`execution_mode`, champ additif
   de `GET /api/jobs/<id>/status`). Banc : `scripts/bench/summary_queue_walkthrough.py`.
-- **TranscrIA n'arrête plus une LLM d'arbitrage qu'il n'a pas lancée, et la laisse chargée
-  après un traitement.** Vécu : une LLM servie par un service systemd était arrêtée en fin de
-  traitement ; sortie propre ⇒ pas de relance (`Restart=on-failure`) ⇒ rechargement manuel.
-  Désormais (1) la fin de pipeline ne l'arrête plus par défaut (`workflow.arbitration_llm.
-  stop_after_pipeline: false`) : le job suivant la réutilise, la VRAM est rendue à la demande
-  quand un STT/une diarisation en manque ; (2) seule une LLM LANCÉE par TranscrIA (registre de
-  PID persistant, session du lanceur) est arrêtée, en fin de pipeline comme à la récupération
-  de VRAM — un serveur démarré ailleurs est consommé, jamais arrêté (le job attend, l'admin est
-  alerté). `stop_after_pipeline: true` rétablit l'arrêt systématique.
 
 - **Filet déterministe du lexique : plus de substitution faussée par une saisie humaine.** Vécu sur
   un job réel (LLM cloud, 2026-11-08) : une fiche de l'étape 6 portait « Cloud » comme variante d'un

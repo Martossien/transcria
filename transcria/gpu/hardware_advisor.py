@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from transcria.gpu.arbitrage_endpoint import is_cloud_backend
-from transcria.gpu.llm_placement import recommend
+from transcria.gpu.llm_placement import recommend, system_ram_mb
 from transcria.gpu.stt_instance_planner import (
     GpuBudget,
     InstancePlan,
@@ -111,7 +111,7 @@ def llm_tier_card(config: dict, gpu_totals_mb: dict[int, int]) -> AdviceCard | N
     declared_mb = int((config.get("gpu", {}) or {}).get("llm_vram_mb") or 0)
     if not gpu_totals_mb:
         return None
-    placement = recommend(sorted(gpu_totals_mb.values(), reverse=True))
+    placement = recommend(sorted(gpu_totals_mb.values(), reverse=True), ram_total_mb=system_ram_mb())
     if placement is None or not placement.feasible:
         return None
     tier_gb = placement.tier_gb

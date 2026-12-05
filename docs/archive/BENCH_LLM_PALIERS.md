@@ -295,6 +295,41 @@ même audio (même protocole) :
 > latence**. Si la latence prime sur ce palier, préférer un modèle plus petit (Qwen3.6-27B du 32 Go,
 > ou rester sur le Qwen3.5-9B du 16 Go). Profil livré : `24gb_qwen3.6-35b-a3b-iq4nl-xl.sh`.
 
+### Paliers 48/64 Go — Qwen4-35B-A3B (05/12/2026)
+
+Modèle : `unsloth/Qwen4-35B-A3B-GGUF` (Apache-2.0, archi `qwen4exp`, 3B actifs + table
+n-gram « Engram »). Exige llama.cpp ≥ v1.1.1. Profils livrés : `48gb_qwen4-35b-a3b.sh`
+(UD-Q6_K_XL, 2 cartes) et `64gb_qwen4-35b-a3b.sh` (UD-Q8_K_XL, 3 cartes).
+
+- **Banc E2E réel** (UD-Q8_K_XL, 3× RTX 3090, contexte 256K, KV q8_0) sur une réunion
+  réelle (~1 h) déjà traitée par Qwen3.6 (palier 64), Qwen3.8 (palier 32) et une LLM cloud :
+  17/17. Résumé 8 min, correction 22 min, relecture finale 11 min — lenteur due à la
+  boucle opencode (sous-agents sur un seul slot, raisonnement à chaque appel), pas au débit
+  du modèle (PP 2 200-3 700 tok/s, TG ≈ 84 tok/s sans MTP).
+- **Lecture des livrables** (synthèse, SRT corrigé, données structurées, côte à côte) :
+
+  | Run | Termes douteux remontés | Annotations de doute dans la synthèse | Marqueurs `[INCERTAIN]` (SRT) |
+  |---|---|---|---|
+  | Qwen4 64 Go | 25 | 0 | 25 (conformes au contrat du prompt) |
+  | Qwen3.6 64 Go | 13 | 0 | 0 |
+  | Qwen3.8 32 Go | 35 | 2 | 3 |
+  | LLM cloud | 46 | 4 | 24 |
+
+  Synthèse la plus fidèle et la mieux structurée des quatre ; les termes douteux sont
+  plus nombreux que Qwen3.6 mais justes (l'humain tranche à l'étape 6). Un nom propre
+  resté non corrigé à 4 reprises dans le SRT corrigé (0 dans les runs précédents) : à
+  surveiller, le filet déterministe du lexique validé le rattrape au rendu.
+- **Empreintes mesurées** (llama.cpp v1.1.1, sans MTP, 256K) : 64 Go = 45,6 Gio sur 3
+  cartes (15,9 max/carte) ; 48 Go = 34,9 Gio sur 2 cartes (17,9 max/carte) ; RAM
+  système ≈ 21,7 Gio (table n-gram) dans les deux cas. Appels d'outil (opencode) et chemin
+  sans raisonnement (chat d'affinage) vérifiés sur chaque palier.
+- **Précompilé ai-dock v1.1.1** (`install.sh`, CUDA 12.8, sha256 vérifié) servi par le profil
+  48 Go : mêmes VRAM (17,9/17,0 Gio), appel d'outil OK, TG ≈ 113 tok/s après chauffe. Ses
+  `.so` sont à côté du binaire (RUNPATH vers le dossier de build d'origine) : le profil les
+  trouve, et le détecteur sonde désormais avec le même `LD_LIBRARY_PATH`.
+- **MTP non activé** dans les profils (+2 Go VRAM, +15 à 45 % en génération) : qualité
+  avant vitesse, et ses correctifs amont sont postérieurs à v1.1.1.
+
 ---
 
 ## Synthèse finale (à remplir une fois les paliers évalués)

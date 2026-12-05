@@ -34,7 +34,7 @@ from transcria.gpu.arbitrage_endpoint import (
 )
 from transcria.installer.audiocpp_phase import AUDIOCPP_REPO, prebuilt_asset_name
 from transcria.installer.models_lib import PYANNOTE_MODEL_ID, find_hf_cache_model
-from transcria.installer.tiers import get_tier_metadata, recommend_tier
+from transcria.installer.tiers import get_tier_metadata, gguf_split_parts, recommend_tier
 from transcria.stt.nemotron_diarizer import DEFAULT_MODEL_FILE as NEMOTRON_DIAR_MODEL_FILE
 from transcria.stt.nemotron_diarizer import DEFAULT_MODEL_SUBDIR as NEMOTRON_DIAR_MODEL_SUBDIR
 from transcria.stt.nemotron_diarizer import find_audiocpp_cli
@@ -248,7 +248,7 @@ def build_catalog(cfg: dict, *, total_vram_mb: int | None = None) -> list[ModelS
             tier = recommend_tier(total_vram_mb)
             meta = get_tier_metadata(tier)
             specs.append(ModelSpec(
-                role="arbitrage_llm", label=f"LLM d'arbitrage ({meta.file})",
+                role="arbitrage_llm", label=f"LLM d'arbitrage ({Path(meta.file).name})",
                 repo_id=meta.repo, file=meta.file, kind="gguf", target_subdir=meta.directory,
                 gated=False, license="Apache-2.0 / MIT (quantifications unsloth)",
                 license_url="https://huggingface.co/" + meta.repo,
@@ -323,7 +323,7 @@ def served_llm_gguf(cfg: dict) -> Path | None:
 
 def _served_other_model(served: Path | None, spec: ModelSpec) -> str | None:
     """Nom du GGUF réellement servi s'il existe sur disque et diffère de celui du palier."""
-    if served is None or served.name == spec.file:
+    if served is None or (spec.file and served.name == Path(spec.file).name):
         return None
     try:
         return served.name if served.is_file() else None
@@ -358,6 +358,17 @@ def _candidate_model_roots(models_dir: Path, extra: tuple[Path, ...]) -> list[Pa
 
 def _present(path: Path) -> dict:
     return {"present": True, "path": str(path), "size_bytes": path.stat().st_size}
+
+
+def _present_with_parts(first: Path, part_names: list[str]) -> dict | None:
+    """Présence de la 1ʳᵉ partie ET de ses sœurs (même dossier) ; None si une manque."""
+    try:
+        parts = [first.parent / name for name in part_names]
+        if not all(p.is_file() for p in parts):
+            return None
+        return {"present": True, "path": str(first), "size_bytes": sum(p.stat().st_size for p in parts)}
+    except OSError:
+        return None
 
 
 def model_status(
@@ -410,20 +421,22 @@ def model_status(
             pass
         return {"present": False, "path": None, "size_bytes": 0}
     if spec.kind == "gguf" and spec.file:
-        if served_path is not None and served_path.name == spec.file:
-            try:
-                if served_path.is_file():
-                    return _present(served_path)
-            except OSError:
-                pass
+        # GGUF découpé : présent seulement si TOUTES ses parties sont à côté de la première
+        # (llama-server les charge depuis le même dossier) ; taille = leur somme.
+        sibling_names = [Path(p).name for p in gguf_split_parts(spec.file)]
+        if served_path is not None and served_path.name == Path(spec.file).name:
+            found_served = _present_with_parts(served_path, sibling_names)
+            if found_served is not None:
+                return found_served
         for root in _candidate_model_roots(models_dir, extra_roots):
             try:
-                direct = root / spec.target_subdir / spec.file
-                if direct.is_file():
-                    return _present(direct)
+                direct = _present_with_parts(root / spec.target_subdir / spec.file, sibling_names)
+                if direct is not None:
+                    return direct
                 for found in root.glob(f"**/{spec.file}"):  # le fichier où qu'il soit sous la racine
-                    if found.is_file():
-                        return _present(found)
+                    hit = _present_with_parts(found, sibling_names)
+                    if hit is not None:
+                        return hit
             except OSError:
                 continue  # racine non lisible / absente → on passe à la suivante
     else:  # hf_cache

@@ -12,7 +12,7 @@
 # la MESURE au 1ᵉʳ load (Ollama /api/ps ; logs llama.cpp/vLLM). Ce fichier ne porte donc que
 # l'IDENTIFIANT du modèle + le contexte + la stratégie de placement + le dtype du KV.
 #
-# Modèles ANCRÉS sur le bench llama.cpp (Qwen3.5-9B / Qwen3.8-27B / Qwen3.6-35B-A3B) ;
+# Modèles ANCRÉS sur le bench llama.cpp (Qwen3.5-9B / Qwen3.8-27B / Qwen3.6-35B-A3B / Qwen4-35B-A3B) ;
 # tags/fichiers VÉRIFIÉS à la source (registre Ollama / HF) — jamais de mémoire.
 # Surchargeable : `workflow.arbitration_llm.profiles_file` dans config.yaml.
 
@@ -66,10 +66,22 @@ engines:
       # « UD- » pour la 3.8 ; est_gb = taille réelle du fichier (19,8 Go).
       - {id: "32", min_vram_mb: 31000, vram_budget_mb: 32000, gpus: 2, context: 196608,
          model: {repo: "unsloth/Qwen3.8-27B-GGUF", file: "Qwen3.8-27B-UD-Q5_K_M.gguf", dir: "Qwen3.8-27B-UD-Q5_K_M", est_gb: 19.8}}
+      # Paliers 48/64 Go (2026-12-05) : Qwen4-35B-A3B remplace Qwen3.6-35B-A3B. Chaque quant
+      # Unsloth est publiée en DEUX parties : la 1ʳᵉ = poids (VRAM), la 2ᵉ = table n-gram
+      # « Engram » (10 M bigrammes/trigrammes), gardée en RAM par le profil
+      # (-ot per_layer_token_embd=CPU) — `ram_gb` = taille réelle de cette 2ᵉ partie (API HF,
+      # 2026-12-05). `file` = 1ʳᵉ partie, chemin DANS le dépôt (sous-dossier de quant) ;
+      # la 2ᵉ est déduite du nom (installer/models_lib.gguf_split_parts). llama.cpp ≥ v1.1.1
+      # (b12969 : « model: qwen4 » + correctifs qwen4exp). E2E réel (Q8_K_XL, 3× RTX 3090) :
+      # 17/17, synthèse relue. est_gb = somme des deux parties.
       - {id: "48", min_vram_mb: 46000, vram_budget_mb: 48000, gpus: 2, context: 262144,
-         model: {repo: "unsloth/Qwen3.6-35B-A3B-GGUF", file: "Qwen3.6-35B-A3B-UD-Q6_K.gguf", dir: "Qwen3.6-35B-A3B-UD-Q6_K"}}
+         min_llama: {build: 12969, semver: "1.1.1"},
+         model: {repo: "unsloth/Qwen4-35B-A3B-GGUF", file: "UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf",
+                 dir: "Qwen4-35B-A3B-GGUF", est_gb: 52.2, ram_gb: 21.8}}
       - {id: "64", min_vram_mb: 60000, vram_budget_mb: 60000, gpus: 3, context: 262144,
-         model: {repo: "unsloth/Qwen3.6-35B-A3B-GGUF", file: "Qwen3.6-35B-A3B-UD-Q8_K_XL.gguf", dir: "Qwen3.6-35B-A3B-UD-Q8_K_XL"}}
+         min_llama: {build: 12969, semver: "1.1.1"},
+         model: {repo: "unsloth/Qwen4-35B-A3B-GGUF", file: "UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf",
+                 dir: "Qwen4-35B-A3B-GGUF", est_gb: 62.3, ram_gb: 21.8}}
 
   # ── Ollama ─────────────────────────────────────────────────────────────────
   # mono-GPU → palier par VRAM PAR-CARTE ; multi-GPU (≥2) → spread + palier par VRAM TOTALE.
