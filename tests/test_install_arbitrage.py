@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from transcria.installer import arbitrage as arbitrage_module
 from transcria.installer.arbitrage import (
     DownloadClient,
     LlamaFallback,
@@ -215,12 +216,22 @@ def test_parse_gpu_sizes_csv_rejects_invalid_token():
         parse_gpu_sizes_csv("24576,nope")
 
 
-def test_recommend_placement_tier_prefers_topology_planner():
+def test_recommend_placement_tier_prefers_topology_planner(monkeypatch):
+    # RAM fixée : le palier 48 (Qwen4) exige ~38 Go de RAM système — un runner CI en a moins.
+    monkeypatch.setattr(arbitrage_module, "system_ram_mb", lambda: 128 * 1024)
     recommendation = recommend_placement_tier(gpu_sizes_csv="24576,24576", total_vram_mb=49152)
 
     assert recommendation.tier == "48"
     assert recommendation.planner_fallback is False
     assert recommendation.feasible is True
+
+
+def test_recommend_placement_tier_steps_down_when_ram_is_short(monkeypatch):
+    """Même GPU, RAM système trop faible pour la table n-gram de Qwen4 → palier 32."""
+    monkeypatch.setattr(arbitrage_module, "system_ram_mb", lambda: 16 * 1024)
+    recommendation = recommend_placement_tier(gpu_sizes_csv="24576,24576", total_vram_mb=49152)
+
+    assert recommendation.tier == "32"
 
 
 def test_recommend_placement_tier_does_not_fallback_when_topology_has_no_feasible_tier():
