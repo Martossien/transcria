@@ -423,16 +423,16 @@ var TranscrIA = window.TranscrIA || {};
     };
 
     W.loadClips = function (speakerId) {
-        console.log('[TranscrIA] loadClips(' + speakerId + ')');
         var container = document.getElementById('spk-' + speakerId);
         if (!container) return;
-        var existing = container.parentElement.querySelector('.clips-audio');
+        // Extraits DANS la ligne du locuteur : sous son bouton, un bloc par locuteur.
+        var existing = container.querySelector('.clips-audio');
         if (existing) { existing.remove(); return; }
 
         var audioDiv = document.createElement('div');
         audioDiv.className = 'clips-audio';
         audioDiv.innerHTML = '<small class="text-muted"><span class="spinner"></span> Chargement...</small>';
-        container.parentElement.appendChild(audioDiv);
+        container.appendChild(audioDiv);
 
         fetch('/api/jobs/' + JOB_ID + '/speakers/clips')
             .then(function (r) {

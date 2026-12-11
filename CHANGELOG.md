@@ -179,6 +179,9 @@ modèle de données peuvent évoluer sans garantie de rétrocompatibilité jusqu
   Résumé (`false` pour l'ordre historique).
 - **Portugais (Brésil)** : interface, prompts et livrables (contribution native).
 - Lexique : forme à écrire visible, priorités tolérantes, formes « A / B » signalées.
+- **Étape 5, écoute des locuteurs** : les extraits s'ouvrent dans le cadre du locuteur cliqué,
+  juste sous ses champs — plus tout en bas de la liste, ce qui obligeait à descendre puis
+  remonter. Ouvrir un second locuteur ne referme plus le premier.
 - Plafond absolu des phases LLM porté à 7200 s (un agent qui produit n'est plus tué) ;
   inventaire VRAM sans contexte CUDA ; moteurs mis à jour (audio.cpp 0.9.3, parakeet.cpp,
   llama.cpp 0.8.0 puis 1.1.1, opencode 1.19.5) ; planchers de dépendances relevés.
