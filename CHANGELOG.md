@@ -6,7 +6,7 @@ Le format suit une logique proche de Keep a Changelog. Les versions suivent le S
 la série `0.x` est une phase de **stabilisation** (l'API, le schéma de configuration et le
 modèle de données peuvent évoluer sans garantie de rétrocompatibilité jusqu'à `1.0.0`).
 
-## Prochaine version (0.4.8, non publiée — à renommer en `## [0.4.8] — date` avec la montée de `__version__`)
+## [0.4.8] — 2026-12-11
 
 ### Ajouté
 
@@ -172,13 +172,18 @@ modèle de données peuvent évoluer sans garantie de rétrocompatibilité jusqu
 #### Cohere Transcribe 2.0 (moteur servi `cohere2`) et audio.cpp v0.9.8
 
 - **`cohere2` devient la transcription par défaut des installations neuves avec GPU ≥ 12 Go**
-  (mode express). L'installateur compile audio.cpp en CUDA, télécharge les poids, vérifie que le
+  (mode express et installation non interactive `-y`). L'installateur compile audio.cpp en CUDA, télécharge les poids, vérifie que le
   serveur démarre, puis seulement bascule ; à la moindre étape en échec, le moteur natif (whisper
   sans token, Cohere natif avec) reste en place et sert de repli. `--no-served-stt` pour s'en
   passer. **Une installation existante n'est jamais basculée** : pour l'adopter,
   `venv/bin/python -m transcria.installer.cli audiocpp --force` puis
   `venv/bin/python -m transcria.installer.cli default-stt --config config.yaml`, ou la page Modèles.
   Sans GPU et sur les petites cartes : Kroko, inchangé.
+- **Docker : `scripts/docker_quickstart.sh` pose aussi `cohere2`** sur une configuration qu'il vient
+  de générer (mode GPU, carte ≥ 12 Go) : poids tirés dans le volume `models`, serveur audio.cpp de
+  l'image lancé pour vérification, puis bascule ; `TRANSCRIA_SERVED_STT=0` pour s'en passer. L'image
+  `:bundled` (zéro téléchargement) garde whisper. Les poids d'un moteur servi peuvent désormais
+  vivre dans `MODELS_DIR` quand le runtime est livré en binaires seuls.
 - **Un moteur STT servi fait libérer la LLM d'arbitrage inactive** quand la VRAM manque, comme un
   moteur natif. Jusqu'ici il attendait sans fin derrière une LLM laissée chargée.
 - **Admission VRAM des moteurs servis calée sur la taille réelle de la carte** : sur une carte de
@@ -214,6 +219,13 @@ modèle de données peuvent évoluer sans garantie de rétrocompatibilité jusqu
   llama.cpp 0.8.0 puis 1.1.1, opencode 1.19.5) ; planchers de dépendances relevés.
 
 ### Corrigé
+
+- **Retour en LLM locale refusé depuis l'écran « LLM d'arbitrage »** quand la configuration locale
+  d'origine n'avait pas de `services.backend` explicite : `cloud` restait en place et le schéma
+  refusait `local/…`. Le retour pose désormais le backend local (script, ou Ollama s'il est configuré).
+- **Délai de démarrage de la LLM locale** porté de 600 à 900 s et réglable
+  (`services.arbitrage_llm_start_timeout_s`) : un modèle des paliers 48/64 Go chargé à froid depuis un
+  disque occupé dépassait 600 s, et le résumé partait en échec alors que le modèle finissait de charger.
 
 - **TranscrIA n'arrête plus une LLM d'arbitrage qu'il n'a pas lancée, et la laisse chargée
   après un traitement.** Vécu : une LLM servie par un service systemd était arrêtée en fin de

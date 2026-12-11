@@ -817,6 +817,17 @@ EXPRESS_SERVED_STT=""
 # (qui bascule NON_INTERACTIVE=true) : le fournisseur et la clé ne font pas partie des défauts.
 LLM_CLOUD_TTY=false
 [[ "$NON_INTERACTIVE" = false && -t 0 ]] && LLM_CLOUD_TTY=true
+# Installation NON interactive (-y, conteneur, CI) : aucune question, donc pas de récapitulatif —
+# mais la MÊME règle que l'express décide du moteur servi par défaut (config neuve, GPU ≥ 12 Go,
+# chaîne CUDA). Le backend natif de la config n'est pas touché ; il devient le repli.
+if [[ "$INSTALL_PROFILE" == "all-in-one" && "$NON_INTERACTIVE" = true && "$WITH_SERVED_STT" = true ]]; then
+    _served_args=(-m transcria.installer.cli express --gpu-count "${GPU_COUNT:-0}"
+        --total-vram-mb "${GPU_VRAM_TOTAL_MB:-0}" --gpu-sizes-csv "${GPU_SIZES_CSV:-}"
+        --config "$CONFIG_PATH" --service-user "$SERVICE_USER" --has-hf-token)
+    if _served_out=$(PYTHONPATH="$INSTALL_DIR${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" "${_served_args[@]}" 2>/dev/null); then
+        eval_named_shell_assignments "$(printf '%s\n' "$_served_out" | grep '^EXPRESS_SERVED_STT=' || true)" EXPRESS_SERVED_STT
+    fi
+fi
 if [[ "$NON_INTERACTIVE" = false && "$EXPERT_MODE" = false && -t 0 && "$INSTALL_PROFILE" == "all-in-one" ]]; then
     # Offre AVANT le récapitulatif : sinon l'express annonce « SQLite » puis propose
     # PostgreSQL, et le récapitulatif signé par l'utilisateur devient faux. Sautée si

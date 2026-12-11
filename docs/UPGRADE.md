@@ -228,7 +228,9 @@ Une migration de base légère (voir ci-dessous, appliquée au démarrage). Chos
   conservés) puis `venv/bin/python -m transcria.installer.cli default-stt --config config.yaml`
   (poids, vérification du démarrage, bascule ; votre moteur actuel devient le repli), et
   redémarrez le service.
-- **Moteurs amont remontés** : audio.cpp v0.9.3 (précompilé CPU et build CUDA ; trois
+- **Moteurs amont remontés** (état final de la 0.4.8 : audio.cpp **v0.9.8**, llama.cpp **v1.1.1**,
+  opencode **v2 2.2.6** pour la copie privée ; les étapes intermédiaires sont décrites ci-dessous) :
+  audio.cpp v0.9.3 puis v0.9.8 (précompilé CPU et build CUDA ; trois
   changements marqués cassants chez l'amont sur la normalisation des options et le routage des
   requêtes serveur, re-fumés sur nos deux usages : diarisation Nemotron 3 et STT servi
   `qwen3asr`), parakeet.cpp du 2026-10-30 (checkpoint Nemotron unifié hors ligne et en streaming

@@ -29,6 +29,9 @@ def _setup(tmp_path: Path, monkeypatch, *, backend="whisper", weights=True, gpus
     state = {"weights": weights}
     monkeypatch.setattr(models_catalog, "served_stt_weights_present", lambda name: state["weights"])
     monkeypatch.setenv("TRANSCRIA_RUNTIMES_DIR", str(tmp_path / "runtimes"))
+    monkeypatch.setenv("MODELS_DIR", str(tmp_path / "models"))
+    # Jamais de réseau en test : sans gestionnaire de modèles, la phase tirerait le GGUF (2,4 Go).
+    monkeypatch.setattr(phase, "_hf_download", lambda repo, filename, local_dir: None)
     plan = DefaultSttPlan(backend="cohere2", runtimes_dir=tmp_path / "runtimes", config_path=path, repo_root=tmp_path)
     return plan, path, state
 
@@ -68,6 +71,9 @@ def test_serveur_muet_rien_n_est_ecrit(tmp_path, monkeypatch):
 
 def test_poids_telecharges_par_le_gestionnaire_du_runtime(tmp_path, monkeypatch):
     plan, path, state = _setup(tmp_path, monkeypatch, weights=False)
+    manager = tmp_path / "runtimes" / "audiocpp" / "src" / "tools" / "model_manager_v2.py"
+    manager.parent.mkdir(parents=True)
+    manager.write_text("", encoding="utf-8")
     commandes = []
 
     def runner(cmd, *, cwd=None):
@@ -113,3 +119,32 @@ def test_build_en_echec_remonte_sans_toucher_la_config(tmp_path, monkeypatch):
     with pytest.raises(DefaultSttPhaseError, match="cmake"):
         apply_default_stt(plan, console=FakeConsole(), runner=lambda *a, **k: None, smoke=lambda *a: True)
     assert _read(path)["models"]["stt_backend"] == "whisper"
+
+
+def test_runtime_en_binaires_seuls_poids_tires_dans_models_dir(tmp_path, monkeypatch):
+    """Image Docker : pas de gestionnaire de modèles — le GGUF est tiré tel quel dans MODELS_DIR."""
+    plan, path, state = _setup(tmp_path, monkeypatch, weights=False)
+    monkeypatch.setenv("MODELS_DIR", str(tmp_path / "models"))
+    appels = []
+
+    def download(repo, filename, local_dir):
+        appels.append((repo, filename, local_dir))
+        state["weights"] = True
+
+    def runner(*a, **k):
+        raise AssertionError("aucune commande attendue sans gestionnaire de modèles")
+
+    assert apply_default_stt(plan, console=FakeConsole(), runner=runner, smoke=lambda *a: True, download=download)
+    assert appels == [("audio-cpp/audio.cpp-gguf", "Cohere-Transcribe-2-GGUF/cohere-transcribe-2.0-q8_0.gguf",
+                       str(tmp_path / "models"))]
+    assert _read(path)["models"]["stt_backend"] == "cohere2"
+
+
+def test_poids_reconnus_dans_models_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("TRANSCRIA_RUNTIMES_DIR", str(tmp_path / "runtimes"))
+    monkeypatch.setenv("MODELS_DIR", str(tmp_path / "models"))
+    assert not models_catalog.served_stt_weights_present("cohere2")
+    dossier = tmp_path / "models" / "Cohere-Transcribe-2-GGUF"
+    dossier.mkdir(parents=True)
+    (dossier / "cohere-transcribe-2.0-q8_0.gguf").write_bytes(b"x")
+    assert models_catalog.served_stt_weights_present("cohere2")

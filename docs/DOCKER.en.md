@@ -85,6 +85,11 @@ scripts/docker_quickstart.sh --down
 
 The script is **idempotent**: it does not overwrite an existing `config.yaml`/`.env`, generates
 random secrets, and picks `whisper` (non-gated, no token) when `HF_TOKEN` is absent.
+In GPU mode with a ≥ 12 GB card, on a `config.yaml` it has just generated, it then sets
+**Cohere Transcribe 2.0** served by audio.cpp (`cohere2`, not gated) as the default transcription
+engine: ~2.4 GB of weights pulled into the `models` volume, the server started to check that it
+runs, and only then the switch — the backend above becomes its fallback, and any failure leaves
+the configuration untouched. `TRANSCRIA_SERVED_STT=0` to skip; never with `--bundled`.
 The sections below detail each step for manual control.
 
 ## Prerequisites (what a user has to do)

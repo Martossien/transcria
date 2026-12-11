@@ -220,3 +220,13 @@ def is_remote_arbitrage(config: dict) -> bool:
         return True
     host, _ = resolve_arbitrage_endpoint(config)
     return host not in _LOCAL_ARBITRAGE_HOSTS
+
+
+def arbitrage_start_timeout_s(config: dict) -> int:
+    """Délai accordé à la LLM locale pour ouvrir son port après lancement
+    (``services.arbitrage_llm_start_timeout_s``, défaut 900 s ; valeur invalide ou < 60 ⇒ défaut)."""
+    try:
+        value = int((config.get("services") or {}).get("arbitrage_llm_start_timeout_s") or 0)
+    except (TypeError, ValueError):
+        value = 0
+    return value if value >= 60 else 900

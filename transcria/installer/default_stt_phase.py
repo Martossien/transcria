@@ -16,6 +16,7 @@ from __future__ import annotations
 import os
 import signal
 import subprocess
+import sys
 import time
 import urllib.request
 from collections.abc import Callable
@@ -88,7 +89,17 @@ def smoke_engine(script: str, gpu: int, port: int, repo_root: Path, *, runtimes_
     return ok
 
 
-def apply_default_stt(plan: DefaultSttPlan, *, console, runner: Runner, smoke: Smoke | None = None) -> bool:
+def _hf_download(repo: str, filename: str, local_dir: str) -> None:
+    # Sous-processus : les backends natifs importés par le catalogue posent HF_HUB_OFFLINE=1 dans CE
+    # process (chargement hors ligne des modèles), et huggingface_hub lit ce drapeau à l'import.
+    code = ("import sys; from huggingface_hub import hf_hub_download; "
+            "hf_hub_download(repo_id=sys.argv[1], filename=sys.argv[2], local_dir=sys.argv[3])")
+    subprocess.run([sys.executable, "-c", code, repo, filename, local_dir], check=True,
+                   env={**os.environ, "HF_HUB_OFFLINE": "0"})
+
+
+def apply_default_stt(plan: DefaultSttPlan, *, console, runner: Runner, smoke: Smoke | None = None,
+                      download: Callable[[str, str, str], None] | None = None) -> bool:
     """Rend True si ``plan.backend`` est devenu le backend STT ; lève ``DefaultSttPhaseError`` sinon."""
     rt = SERVED_STT.get(plan.backend)
     if rt is None or rt.runtime != "audiocpp":
@@ -113,9 +124,18 @@ def apply_default_stt(plan: DefaultSttPlan, *, console, runner: Runner, smoke: S
         source = models_catalog._SERVED_STT_SOURCES[plan.backend]
         home = audiocpp_home(runtimes_dir)
         console.info(f"Téléchargement des poids {rt.label} (~{source.get('est_gb', '?')} Go)…")
+        manager = home / "src" / "tools" / "model_manager_v2.py"
         try:
-            runner([str(home / "venv" / "bin" / "python"), str(home / "src" / "tools" / "model_manager_v2.py"),
-                    "install", str(source["file"])], cwd=str(home / "src"))
+            if manager.is_file():
+                runner([str(home / "venv" / "bin" / "python"), str(manager), "install", str(source["file"])],
+                       cwd=str(home / "src"))
+            elif source.get("hf_path"):
+                # Runtime livré en binaires seuls (image Docker) : GGUF tiré tel quel dans MODELS_DIR.
+                (download or _hf_download)(str(source["repo"]), str(source["hf_path"]), str(models_catalog.resolve_models_dir()))
+            else:
+                raise DefaultSttPhaseError("gestionnaire de modèles du runtime absent")
+        except DefaultSttPhaseError:
+            raise
         except Exception as exc:  # noqa: BLE001 — remonté en erreur typée
             raise DefaultSttPhaseError(f"téléchargement des poids : {exc}") from exc
         if not models_catalog.served_stt_weights_present(plan.backend):

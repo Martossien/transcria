@@ -115,6 +115,7 @@ _DEFAULT_CONFIG = {
         "stop_script": "./scripts/stop_arbitrage_llm.sh",
         "arbitrage_log_path": "",
         "arbitrage_llm_port": 8080,
+        "arbitrage_llm_start_timeout_s": 900,
         "arbitrage_api_model_id": "",
         "llm_cleanup_ports": [8000],
     },

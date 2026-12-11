@@ -38,7 +38,7 @@ multi-utilisateur par rôles sont au cœur du produit, pas des ajouts.
 
 ## Statut du projet
 
-**Version actuelle : 0.4.7** ([releases](https://github.com/Martossien/transcria/releases) ·
+**Version actuelle : 0.4.8** ([releases](https://github.com/Martossien/transcria/releases) ·
 [changelog](CHANGELOG.md)). Le pipeline de transcription, l'assistant avec
 validation humaine, la file GPU et sa planification, les exports, l'accès
 multi-utilisateur, ainsi que les déploiements mono-machine et distribués sont validés de
@@ -48,6 +48,7 @@ Jalons récents, du plus récent au plus ancien (tous dans la continuité de la 
 
 | Version | Ce qu'elle apporte |
 |---|---|
+| **0.4.8** | **La version de la transcription plus rapide et de la LLM externe** — **Cohere Transcribe 2.0** servi par audio.cpp (`cohere2`, non gated, ~3 Gio de VRAM) devient la transcription par défaut des installations neuves avec GPU, vérifié au démarrage avant d'être choisi ; **LLM d'arbitrage cloud** en opt-in (fournisseur externe, validation admin, interdiction par groupe, provenance par job) avec un écran d'activation graphique ; **« Discuter avec mes réunions »** et la liste des actions à travers les réunions ; étape Résumé transcrite par tours de parole (descriptions sur la bonne voix : 18/19 contre 11/19 mesuré) ; Qwen4-35B-A3B sur les paliers 48 et 64 Go ; activation en un clic des moteurs STT servis ; lexique validé appliqué de façon déterministe à tous les livrables |
 | **0.4.7** | **La version de la détection des locuteurs par défaut** — diarisation `auto` : **Nemotron 3** de 1 à 8 voix (sans token, en secondes, sur CPU dès l'upload — plus d'attente de VRAM au téléversement), pyannote au-delà de 8 ou pour un comptage exact ; binaire audio.cpp précompilé (55 Mo, sha256 vérifié, rien à compiler) posé par défaut ; les installations existantes se voient **proposer** la bascule (page Modèles, checklist d'accueil, doctor), jamais basculées en silence ; Qwen 3.8-27B validé aussi sur Ollama et vLLM |
 | **0.4.6** | **La version des moteurs à jour** — audio.cpp v0.9.0, parakeet.cpp, llama.cpp v0.5.0 et opencode remontés à l'amont ; **Qwen 3.8-27B** sur le palier 32 Go (effort de réflexion `medium`, E2E 17/17) ; **diarisation Nemotron 3** : 8 locuteurs, sans token, GPU ou CPU (7 locuteurs exacts sur 1 h 52 en 15 s) ; **opencode v1 et v2** reconnus, votre opencode n'est jamais écrasé ; pièges d'amont absorbés (`--no-mmap` retiré de llama.cpp, semver) |
 | **0.4.5** | **La version du banc des règles** — une campagne de ~35 parcours complets sur réunions réelles transforme les leçons en code : **prompt de correction refondu (v4)** pour parler à ceux qui corrigent, **animateur validé** structurant la synthèse, **longueur ancrée sur la durée**, gardes déterministes (formes ambiguës, expansions de sigles, structure SRT, marqueurs réparés), **diff factuel annexé** à chaque rapport, watchdog à **deux capteurs** (7 faux arrêts évités mesurés), moteurs **audio.cpp/parakeet.cpp/opencode** à jour |
@@ -372,7 +373,7 @@ Nous gardons cette liste honnête et à jour.
 - PostgreSQL en production (SQLite est supporté pour le développement et les tests).
 - La qualité de référence utilise des modèles sous conditions — Cohere STT et pyannote —
   qui exigent un token Hugging Face et l'acceptation des conditions de chaque modèle. Sans
-  token, TranscrIA exécute quand même tout le workflow avec des moteurs libres (Whisper,
+  token, TranscrIA exécute quand même tout le workflow avec des moteurs libres (Cohere Transcribe 2.0 ou Whisper,
   NVIDIA Sortformer, une petite LLM d'arbitrage non soumise à conditions).
 
 ## Stack technique

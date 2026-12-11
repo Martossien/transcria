@@ -106,7 +106,11 @@ board meeting — the choice is one click, right when you drop the file.
   server with a graphics card, including already-amortised hardware. The marginal cost
   of one more meeting is electricity.
 - **Confidentiality and data sovereignty** — the recording, the transcript and the
-  minutes never leave your infrastructure. No account with any third party.
+  minutes never leave your infrastructure. No account with any third party. The one exception is
+  **opt-in** and admin-validated: handing the writing assistant to an external LLM provider
+  (can be forbidden per group, permanently flagged in the interface, recorded per meeting).
+  On a fresh install with a graphics card, default transcription is **Cohere Transcribe 2.0**
+  (not gated, no account or token needed).
 - **Compliance, with the tooling to prove it** — full audit log (who did what, when,
   filterable and exportable), configurable retention, known-voice recognition subject to
   signed consent. Enough to document the processing for your data-protection officer.

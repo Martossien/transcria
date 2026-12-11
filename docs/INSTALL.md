@@ -116,7 +116,7 @@ décisions propres à l'express :
   c'est la **sonde rejouée** (`psql` + `pg_isready`) qui tranche, jamais le code retour
   du gestionnaire de paquets.
 
-- **Avec un GPU ≥ 12 Go, sur une config fraîche** (mode express), la transcription par défaut est
+- **Avec un GPU ≥ 12 Go, sur une config fraîche** (mode express ou `-y`), la transcription par défaut est
   **Cohere Transcribe 2.0** servi par audio.cpp (backend `cohere2` : non gated, ~3 Gio de VRAM,
   lancé à la demande). L'installateur compile audio.cpp en CUDA (plusieurs minutes ; il faut
   `git`, `cmake`, un compilateur C++ et `nvcc`), télécharge ~2,4 Go de poids, **vérifie que le
@@ -279,12 +279,15 @@ Pour le backend **llama.cpp**, install.sh **détecte les GPU** (`nvidia-smi`) et
 | ≥ 16 Go | 16 | Qwen3.5-9B Q6_K | `unsloth/Qwen3.5-9B-GGUF` | 256K |
 | ≥ 24 Go | 24 | Qwen3.6-35B-A3B **UD-IQ4_NL_XL** | `unsloth/Qwen3.6-35B-A3B-GGUF` | 256K |
 | ≥ 32 Go | 32 | Qwen3.8-27B **UD-Q5_K_M** | `unsloth/Qwen3.8-27B-GGUF` | 192K |
-| ≥ 48 Go | 48 | Qwen3.6-35B-A3B UD-Q6_K | `unsloth/Qwen3.6-35B-A3B-GGUF` | 256K |
-| ≥ 64 Go | 64 | Qwen3.6-35B-A3B UD-Q8_K_XL | `unsloth/Qwen3.6-35B-A3B-GGUF` | 256K |
+| ≥ 48 Go | 48 | Qwen4-35B-A3B **UD-Q6_K_XL** ³ | `unsloth/Qwen4-35B-A3B-GGUF` | 256K |
+| ≥ 64 Go | 64 | Qwen4-35B-A3B **UD-Q8_K_XL** ³ | `unsloth/Qwen4-35B-A3B-GGUF` | 256K |
 
 > ¹ La sélection se fait par **placement réel**, pas sur la VRAM totale : un palier **mono-GPU** (8/12/16/24) exige **une** carte ≥ l'empreinte du modèle ; un palier **splité** (32/48/64) exige **N** cartes tenant chacune leur part (+ marge). La somme seule ne suffit pas — *2× 8 Go ≠ palier 16* (le placement retombe au palier **8** mono), et *2× 5090 (64 Go)* donne le palier **48** (profil 2 cartes), pas 64 (profil 3 cartes). Le départage des modèles par palier (lecture humaine, fidélité de correction) est détaillé dans [BENCH_LLM_PALIERS.md](archive/BENCH_LLM_PALIERS.md) ; les paliers 12 et 32 Go sont calés à **192K** pour garder ≥1 Go de VRAM libre (mesuré).
 >
 > ² **Palier 8 Go (cartes gaming, 2026-08)** : Qwen3.5-4B Q5_K_M — même famille que la référence du palier 12 — mesuré **6 378 Mio à 131 072 de contexte (KV Q8)**, ~1,8 Go de marge sur une carte de 8 Go (le natif 262K déborde : 9 194 Mio). E2E réel (test2.mp3) : **17/17, correction conforme**. Sur ce palier, l'installation express choisit **Kroko (STT CPU)** pour laisser le GPU entier à la LLM. (Candidat LFM2.5-2.6B écarté : VRAM royale mais structure SRT cassée à la correction.)
+>
+> ³ **Paliers 48/64 Go (Qwen4-35B-A3B, depuis 0.4.8)** : GGUF en **deux parties** (poids + table n-gram de 21,8 Go gardée en RAM système : l'installateur vérifie la RAM) ; llama.cpp ≥ v1.1.1 requis. Les profils Qwen3.6 restent disponibles pour les installations existantes.
+
 
 **Portabilité des profils** : les scripts `scripts/arbitrage_profiles/<palier>_*.sh` référencent leurs chemins via `${MODELS_DIR:-…}` et `${LLAMA_SERVER:-…}`. install.sh écrit les bons défauts pour votre machine (répertoire des modèles choisi, binaire `llama-server` détecté), puis `scripts/switch_arbitrage_llm.sh <palier>` recopie le profil sur `launch_arbitrage.sh`. **La calibration VRAM par carte** (`gpu.llm_vram_mb` / `llm_gpu_indices` / `llm_vram_mb_per_gpu`) est ensuite écrite par le planner selon le placement **réel** de la machine (`scripts/plan_llm_placement.py … --apply`, round-trip non destructif) — elle remplace les valeurs de banc du `switch`. Pour changer de palier après coup : télécharger le modèle, `scripts/switch_arbitrage_llm.sh <palier>`, puis **re-mesurer** avec `scripts/check_arbitrage_llm.sh` (compare la VRAM réelle par carte au déclaré : dérive, marge critique, débordement ; et **qualifie le binaire `llama-server`** : version réelle ≥ b9630 résolue via l'arbre git — le numéro de `--version` étant non fiable —, résolution des `.so` et build CUDA).
 

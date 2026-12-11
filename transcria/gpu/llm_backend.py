@@ -13,6 +13,7 @@ from transcria.gpu._port_utils import kill_port_listeners
 from transcria.gpu.arbitrage_endpoint import (
     ARBITRAGE_BACKENDS,
     CLOUD_BACKEND,
+    arbitrage_start_timeout_s,
     cloud_view,
     is_cloud_backend,
     ollama_model_name,
@@ -316,7 +317,7 @@ class ScriptLLMBackend(LLMBackend):
             self._launched_by_us = True
             logger.info("LLM lancé — PID %d, attente port %d...", proc.pid, self.port)
             return self._wait_for_port(
-                self.port, timeout=600, proc=proc, log_path=self.launch_log_path,
+                self.port, timeout=arbitrage_start_timeout_s(self.config), proc=proc, log_path=self.launch_log_path,
             )
         except Exception as exc:
             logger.error("Échec lancement LLM: %s", exc)

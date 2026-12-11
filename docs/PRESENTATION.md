@@ -105,7 +105,11 @@ CSE — le choix se fait en un clic, au dépôt du fichier.
   l'outil tourne sur un serveur équipé d'une carte graphique, y compris du matériel déjà
   amorti. Le coût marginal d'une réunion de plus est l'électricité.
 - **Confidentialité et souveraineté** — l'enregistrement, la transcription et les
-  comptes-rendus ne quittent jamais votre infrastructure. Aucun compte chez un tiers.
+  comptes-rendus ne quittent jamais votre infrastructure. Aucun compte chez un tiers. Seule exception, **opt-in**
+  et validée par un administrateur : confier l'assistant de rédaction à un fournisseur LLM externe (interdisible par
+  groupe, signalé en permanence dans l'interface, tracé par réunion).
+  Sur une installation neuve avec carte graphique, la transcription par défaut est **Cohere Transcribe 2.0**
+  (non gated, sans compte ni jeton).
 - **Conformité outillée** — journal d'audit complet (qui a fait quoi, quand, filtrable et
   exportable), rétention paramétrable, reconnaissance des voix connues soumise à un
   consentement signé. De quoi documenter le traitement auprès d'un DPO.

@@ -133,6 +133,7 @@ services:
   # OOM GPU, tensor-split incompatible…). Vide = /tmp/arbitrage_llm_<port>.log
   arbitrage_log_path: ""
   arbitrage_llm_port: 8080
+  # arbitrage_llm_start_timeout_s: 900   # délai de démarrage de la LLM locale (gros modèle sur disque lent : relever)
   # Ports de backends LLM concurrents à libérer avant de lancer la LLM d'arbitrage
   # Exemples: vLLM, SGLang, llama.cpp, ik_llama.cpp exposés sur un autre port
   llm_cleanup_ports:

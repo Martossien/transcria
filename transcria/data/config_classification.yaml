@@ -283,6 +283,7 @@ deferred:
 - security.lexicon_export_admin_only
 - security.retention_days
 - server.debug
+- services.arbitrage_llm_start_timeout_s
 - services.arbitrage_log_path
 - services.arbitrage_script
 - services.llm_cleanup_ports

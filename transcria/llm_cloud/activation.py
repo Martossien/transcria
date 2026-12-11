@@ -256,6 +256,12 @@ def _plan_local(cfg: dict) -> ActivationPlan:
     snapshot = _load_snapshot(cfg)
     if snapshot:
         values.update({k: v for k, v in snapshot.items() if k in SNAPSHOT_KEYS})
+        # Une config locale sans `services.backend` explicite (auto-détection) n'en laisse pas dans
+        # l'instantané : sans valeur posée ici, `cloud` resterait et le retour en local serait refusé
+        # par le schéma (« local/… incompatible avec services.backend: cloud » — vécu 2026-12-11).
+        if not values.get("services.backend"):
+            values["services.backend"] = "ollama" if get_yaml_value(cfg, "services.ollama_url") else "script"
+        values.setdefault("services.arbitrage_llm_host", "127.0.0.1")
     else:
         ollama_url = str(get_yaml_value(cfg, "services.ollama_url") or "")
         if ollama_url:

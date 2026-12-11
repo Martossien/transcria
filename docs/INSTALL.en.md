@@ -56,7 +56,7 @@ Three express-specific decisions:
   (neither root nor sudo) or non-interactive mode all keep SQLite. The verdict then comes
   from **re-probing** (`psql` + `pg_isready`), never from the package manager's exit code.
 
-- **With a ≥ 12 GB GPU on a fresh config** (express mode), the default transcription engine is
+- **With a ≥ 12 GB GPU on a fresh config** (express mode or `-y`), the default transcription engine is
   **Cohere Transcribe 2.0** served by audio.cpp (backend `cohere2`: not gated, ~3 GB of VRAM,
   started on demand). The installer builds audio.cpp with CUDA (several minutes; needs `git`,
   `cmake`, a C++ compiler and `nvcc`), downloads ~2.4 GB of weights, **checks that the server

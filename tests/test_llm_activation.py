@@ -434,3 +434,25 @@ def test_catalogue_expose_les_noms_des_modeles(tmp_path):
         models = lp.catalog_models("acme")
     assert models == [{"id": "acme-mini", "name": "acme-mini"}, {"id": "zai-glm-5-3", "name": "GLM 5.3"}]
     assert lp.catalog_models("inconnu") == [] and lp.catalog_models("") == []
+
+
+def test_retour_local_quand_l_instantane_n_a_pas_de_backend():
+    """Config locale d'origine sans `services.backend` (auto-détection) : l'instantané n'en porte pas —
+    le retour en local doit quand même quitter `cloud`, sinon le schéma refuse `local/…`."""
+    cfg = {"services": {"backend": "cloud", "arbitrage_llm_host": "127.0.0.1",
+                        "local_llm_snapshot": json.dumps({"services.arbitrage_llm_port": 8080,
+                                                          "workflow.arbitration_llm.model_id": "local/arbitrage",
+                                                          "workflow.summary_llm.model_id": "local/arbitrage"})},
+           "workflow": {"arbitration_llm": {"model_id": "fournisseur/modele-a"},
+                        "summary_llm": {"model_id": "fournisseur/modele-a"}}}
+    plan = act.plan_activation(act.ActivationRequest(mode="local"), cfg, env_has_key=lambda name: False)
+    assert plan.values["services.backend"] == "script"
+    assert plan.values["workflow.arbitration_llm.model_id"] == "local/arbitrage"
+
+
+@pytest.mark.parametrize(("valeur", "attendu"), [(None, 900), (1200, 1200), ("1500", 1500), (10, 900), ("x", 900)])
+def test_delai_de_demarrage_de_la_llm_locale(valeur, attendu):
+    from transcria.gpu.arbitrage_endpoint import arbitrage_start_timeout_s
+
+    cfg = {"services": {} if valeur is None else {"arbitrage_llm_start_timeout_s": valeur}}
+    assert arbitrage_start_timeout_s(cfg) == attendu

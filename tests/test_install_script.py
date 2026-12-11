@@ -1114,3 +1114,19 @@ def test_offre_de_paquet_ne_pose_pas_de_question_non_traduite():
     offre = content.split("offer_package_install() {", 1)[1].split("\n}", 1)[0]
 
     assert '[[ "$question" == "ask_install_$package" ]] && return 1' in offre
+
+
+def test_install_script_non_interactif_decide_aussi_du_moteur_servi():
+    """`-y` : pas de récapitulatif, mais la règle de l'express choisit le moteur servi par défaut."""
+    content = _INSTALL.read_text(encoding="utf-8")
+    bloc = content.split('"$INSTALL_PROFILE" == "all-in-one" && "$NON_INTERACTIVE" = true', 1)[1].split("\nfi\n", 1)[0]
+    assert '"$WITH_SERVED_STT" = true' in bloc
+    assert "-m transcria.installer.cli express" in bloc
+    assert "grep '^EXPRESS_SERVED_STT='" in bloc and "EXPRESS_STT_BACKEND" not in bloc
+
+
+def test_quickstart_docker_pose_le_moteur_servi_sur_config_neuve_seulement():
+    content = (_INSTALL.parent / "scripts" / "docker_quickstart.sh").read_text(encoding="utf-8")
+    bloc = content.split("# ── 4-ter.", 1)[1].split("# ── 5.", 1)[0]
+    assert '"$CONFIG_FRESH" == "1"' in bloc and '"$BUNDLED" != "1"' in bloc
+    assert "default-stt --config /work/config.yaml --runtimes-dir /opt/runtimes" in bloc

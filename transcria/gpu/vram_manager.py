@@ -13,6 +13,7 @@ from transcria.gpu._port_utils import is_port_open as _check_port_open
 from transcria.gpu.arbitrage_endpoint import (
     arbitrage_auth_headers,
     arbitrage_root_url,
+    arbitrage_start_timeout_s,
     describe_arbitrage_endpoint,
     is_cloud_backend,
     is_remote_arbitrage,
@@ -511,7 +512,7 @@ class VRAMManager:
                 self.arbitrage_llm_port,
             )
             return self._wait_for_port(
-                self.arbitrage_llm_port, timeout=600,
+                self.arbitrage_llm_port, timeout=arbitrage_start_timeout_s(self.config),
                 proc=proc, log_path=effective_log_path,
             )
         except Exception as exc:

@@ -35,7 +35,7 @@ Pick the language from the navbar; default French, French fallback everywhere. S
 
 ## Project status
 
-**Current release: 0.4.7** ([releases](https://github.com/Martossien/transcria/releases) ·
+**Current release: 0.4.8** ([releases](https://github.com/Martossien/transcria/releases) ·
 [changelog](CHANGELOG.md)). The transcription pipeline, the human-in-the-loop wizard, the
 GPU queue and scheduler, exports, multi-user access, and both single-box and distributed
 deployments are validated end-to-end (unit and integration suite plus real-GPU runs).
@@ -47,6 +47,7 @@ Recent milestones, newest first (all on the 0.2.0 stable line):
 
 | Version | What it brought |
 |---|---|
+| **0.4.8** | **The faster-transcription and outside-LLM release** — **Cohere Transcribe 2.0** served by audio.cpp (`cohere2`, not gated, ~3 GB of VRAM) becomes the default transcription engine of fresh GPU installs, checked to start before it is selected; opt-in **cloud arbitration LLM** (external provider, admin acknowledgement, per-group ban, per-job provenance) with a graphical activation screen; **“Talk to my meetings”** and an action list across meetings; summary step transcribed by speaker turns (descriptions land on the right voice: 18/19 vs 11/19 measured); Qwen4-35B-A3B on the 48 and 64 GB tiers; one-click activation of served STT engines; validated lexicon applied deterministically to every deliverable |
 | **0.4.7** | **The speaker-detection-by-default release** — `auto` diarization: **Nemotron 3** for 1 to 8 speakers (no token, seconds, on CPU right at upload — no more waiting for VRAM when a file is uploaded), pyannote above 8 or for an exact count; prebuilt audio.cpp binary (55 MB, sha256-verified, nothing to compile) installed by default; existing installs are **offered** the switch (Models page, home checklist, doctor) and never switched silently; Qwen 3.8-27B validated on Ollama and vLLM too |
 | **0.4.6** | **The engines-up-to-date release** — audio.cpp v0.9.0, parakeet.cpp, llama.cpp v0.5.0 and opencode brought to upstream; **Qwen 3.8-27B** on the 32 GB tier (`medium` reasoning effort, E2E 17/17); **Nemotron 3 diarization**: 8 speakers, no token, GPU or CPU (7 exact speakers on a 1h52 meeting in 15 s); **opencode v1 and v2** both recognized, your own opencode is never overwritten; upstream traps absorbed (`--no-mmap` removed from llama.cpp, semver) |
 | **0.4.5** | **The rules-bench release** — a campaign of ~35 full runs on real meetings turned lessons into code: **correction prompt rebuilt (v4)** to speak to the agents that actually correct, **human-validated facilitator** structuring the summary, **length anchored to duration**, deterministic guards (ambiguous forms, acronym expansions, SRT structure, repaired markers), a **factual diff appended** to every correction report, a **two-sensor watchdog** (7 false kills avoided, measured), **audio.cpp/parakeet.cpp/opencode** brought up to date |
@@ -366,7 +367,7 @@ We keep this list honest and current.
 - PostgreSQL in production (SQLite is supported for development and tests).
 - Reference quality uses gated models — Cohere STT and pyannote — which require a Hugging
   Face token and accepting each model's conditions. Without a token, TranscrIA still runs
-  the full workflow using non-gated engines (Whisper, NVIDIA Nemotron 3 diarization, a small
+  the full workflow using non-gated engines (Cohere Transcribe 2.0 or Whisper, NVIDIA Nemotron 3 diarization, a small
   non-gated arbitration LLM).
 
 ## Tech stack

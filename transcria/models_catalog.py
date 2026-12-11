@@ -92,6 +92,9 @@ _SERVED_STT_SOURCES: dict[str, dict] = {
         "repo": "audio-cpp/audio.cpp-gguf", "kind": "runtime",
         "target_subdir": "audiocpp/src/models/Cohere-Transcribe-2-GGUF",
         "file": "cohere_transcribe_2_q8_0",
+        # Chemin du GGUF dans le dépôt HF : téléchargement direct quand le gestionnaire de modèles
+        # du runtime est absent (image Docker).
+        "hf_path": "Cohere-Transcribe-2-GGUF/cohere-transcribe-2.0-q8_0.gguf",
         "gated": False, "license": "Apache-2.0",
         "license_url": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0", "est_gb": 2.4,
     },
@@ -422,12 +425,14 @@ def model_status(
     if spec.kind == "runtime":
         # Poids gérés par un runtime servi (audio.cpp…) : présence = dossier non vide
         # sous runtimes/<target_subdir> (aucun réseau, comme le reste du statut).
-        target = resolve_runtimes_dir() / spec.target_subdir
-        try:
-            if target.is_dir() and any(target.iterdir()):
-                return {"present": True, "path": str(target), "size_bytes": _dir_size(target)}
-        except OSError:
-            pass
+        # Second emplacement : MODELS_DIR/<dossier> — là où ils sont tirés quand le runtime n'a pas
+        # son gestionnaire de modèles (image Docker : binaires seuls, MODELS_DIR = volume persistant).
+        for target in (resolve_runtimes_dir() / spec.target_subdir, models_dir / Path(spec.target_subdir).name):
+            try:
+                if target.is_dir() and any(target.iterdir()):
+                    return {"present": True, "path": str(target), "size_bytes": _dir_size(target)}
+            except OSError:
+                pass
         return {"present": False, "path": None, "size_bytes": 0}
     if spec.kind == "gguf" and spec.file:
         # GGUF découpé : présent seulement si TOUTES ses parties sont à côté de la première

@@ -664,7 +664,7 @@ ensure_arbitrage_llm_ready(api_model_id) → opencode run
   (CAS A garanti si run_summary vient de tourner — LLM déjà chargée et saine)
 ```
 
-L'arrêt de la LLM est délégué à `PipelineService._release_arbitrage_llm()` via `finally` en fin de pipeline.
+En fin de pipeline, `PipelineService._release_arbitrage_llm()` (via `finally`) n'arrête la LLM que si `workflow.arbitration_llm.stop_after_pipeline` vaut `true` (défaut `false` depuis 0.4.8 : la LLM reste chargée, la VRAM est rendue à la demande, et seule une LLM lancée par TranscrIA est arrêtée).
 
 **`profiles.py` — profils de traitement** (remplacent le binaire `fast`/`quality`)
 Contrat produit central et immuable : 7 profils nommés (`srt_express`, `srt_locuteurs`, `srt_moss` — opt-in,
@@ -1318,7 +1318,7 @@ Les mutations sensibles de file et de calendrier appellent `audit_log()` avec le
 | `_run_pipeline_steps(job, audio_path, mode, sl)` | 7 pré-traitements audio puis transcription : preflight → scène → séparation → filtrage → débruitage → normalisation → transcription, puis étapes séquentielles |
 | `_define_pipeline_steps(job, audio_path, mode)` | Définit les étapes actives selon le mode (`quality` ajoute la diarisation) |
 | `_config_for_mode(mode, job)` | Calcule la config effective pour le mode demandé. Si le backend est `granite` et que l'audio est `degrade` ou `audio_tres_faible`, bascule automatiquement sur le backend de production `self.config` (fallback `cohere` si nécessaire). Injecte aussi les hotwords Whisper et le biasing Cohere si activés. |
-| `_release_arbitrage_llm()` | Arrête la LLM d'arbitrage en fin de pipeline (`is_arbitrage_llm_running()` → `stop_arbitrage_llm()`) |
+| `_release_arbitrage_llm()` | Si `stop_after_pipeline: true` (défaut `false`), arrête la LLM d'arbitrage en fin de pipeline sous verrou LLM (`is_arbitrage_llm_running()` → `stop_arbitrage_llm()`) ; sinon la laisse chargée |
 
 **`config_service.py` — `ConfigService`** (toutes méthodes statiques)
 | Méthode | Description |
@@ -1509,7 +1509,7 @@ curl -X POST http://127.0.0.1:7870/api/jobs/{id}/upload -F "file=@audio.m4a"
 # Analyse
 curl -X POST http://127.0.0.1:7870/api/jobs/{id}/analyze
 
-# Résumé rapide
+# Résumé rapide (enfilé : répond `queued`, suivre via GET /status)
 curl -X POST http://127.0.0.1:7870/api/jobs/{id}/summary
 
 # Sauvegarder le contexte
@@ -1571,7 +1571,7 @@ Endpoints liés à la topologie distante (cf. [`SERVICE_RESSOURCES_GPU.md`](SERV
   → GPUSession(pyannote, 2 Go) → GPU auto → diarization supplémentaire → offload
   → ensure_arbitrage_llm_ready(api_model_id) → CAS A (LLM déjà chargée si résumé vient de tourner) → opencode correction SRT
   → qualité (16 checks, score /100) → export ZIP
-  → _release_arbitrage_llm() : is_arbitrage_llm_running() → stop_arbitrage_llm() [fin pipeline]
+  → _release_arbitrage_llm() : [seulement si stop_after_pipeline=true, défaut false] is_arbitrage_llm_running() → stop_arbitrage_llm()
 
 Étape 9 - Traitement (mode fast) :
   Cohere ASR → ensure_arbitrage_llm_ready → correction opencode → qualité → export
@@ -1621,8 +1621,8 @@ LLM arbitrage (résumé puis correction) :
 
 Fin de pipeline :
   PipelineService._release_arbitrage_llm()
-    → is_arbitrage_llm_running() → si True : stop_arbitrage_llm()
-  [unique point d'arrêt de la LLM, dans le finally de _execute_pipeline]
+    → si stop_after_pipeline=true (défaut false) : is_arbitrage_llm_running() → si True : stop_arbitrage_llm()
+  [point d'arrêt de fin de pipeline, dans le finally de _execute_pipeline ; sinon la LLM reste chargée]
 ```
 
 ### 7.3 Monitoring

@@ -140,7 +140,9 @@ LLM_BACKEND_INTENT="${TRANSCRIA_LLM_BACKEND:-}"
 # config.example.yaml est une config all-in-one valide ; le DSN PostgreSQL est fourni
 # au runtime via TRANSCRIA_DATABASE_URL (compose). Sans token HF → backend whisper
 # (non gated) pour un test sans friction.
+CONFIG_FRESH=0
 if [[ ! -f "config.yaml" ]]; then
+    CONFIG_FRESH=1
     log "Génération de config.yaml depuis config.example.yaml…"
     cp config.example.yaml config.yaml
     # Mot de passe admin : AUCUN à générer (issue #11 v2) — la clé reste vide et le
@@ -268,6 +270,26 @@ if [[ "$MODE" == "gpu" ]]; then
     log "Pré-téléchargement du modèle LLM d'arbitrage (une fois, ~6 Go)…"
     if ! "${COMPOSE[@]}" run --rm --no-deps all-in-one --provision-only; then
         warn "Pré-téléchargement du modèle échoué — nouvel essai au premier démarrage du conteneur."
+    fi
+fi
+
+# ── 4-ter. Moteur de transcription servi par défaut (mode gpu, config NEUVE seulement) ──
+# Même phase que install.sh (`default-stt`) : poids Cohere Transcribe 2.0 (~2,4 Go, non gated) tirés
+# dans le volume `models`, serveur audio.cpp de l'image LANCÉ pour vérifier qu'il démarre sur cette
+# machine, puis seulement bascule de models.stt_backend (le backend ci-dessus devient le repli).
+# Tout échec laisse config.yaml intact. Jamais sur une config existante ni en BUNDLED (zéro-download).
+# S'en passer : TRANSCRIA_SERVED_STT=0. Le dépôt est monté en /work : config.yaml est en lecture
+# seule dans le service, et son remplacement atomique exige le dossier, pas le fichier.
+if [[ "$MODE" == "gpu" && "$CONFIG_FRESH" == "1" && "$BUNDLED" != "1" && "${TRANSCRIA_SERVED_STT:-1}" != "0" ]]; then
+    _max_vram=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | sort -n | tail -1)
+    if [[ "${_max_vram:-0}" -ge 11500 ]]; then
+        log "Transcription : mise en place du moteur servi cohere2 (poids ~2,4 Go, une fois)…"
+        if "${COMPOSE[@]}" run --rm --no-deps -v "$PWD:/work" --entrypoint /app/venv/bin/python all-in-one \
+                -m transcria.installer.cli default-stt --config /work/config.yaml --runtimes-dir /opt/runtimes; then
+            ok "Transcription : cohere2 (Cohere Transcribe 2.0) par défaut."
+        else
+            warn "Moteur cohere2 non posé — la transcription garde le backend déjà configuré."
+        fi
     fi
 fi
 

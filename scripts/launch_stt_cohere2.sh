@@ -43,6 +43,9 @@ STT_GPU="$(_stt_default STT_GPU VLLM_GPU 0)"
 STT_PORT="$(_stt_default STT_PORT VLLM_PORT 8025)"
 STT_HOST="${STT_HOST:-0.0.0.0}"
 STT_MODEL="${STT_MODEL:-$AUDIOCPP_HOME/src/models/Cohere-Transcribe-2-GGUF/cohere-transcribe-2.0-q8_0.gguf}"
+# Image Docker : pas de sources audio.cpp, les poids vivent dans MODELS_DIR (volume persistant).
+_ALT_MODEL="${MODELS_DIR:-$REPO_ROOT/models}/Cohere-Transcribe-2-GGUF/cohere-transcribe-2.0-q8_0.gguf"
+if [[ ! -e "$STT_MODEL" && -e "$_ALT_MODEL" ]]; then STT_MODEL="$_ALT_MODEL"; fi
 STT_SERVED_NAME="${STT_SERVED_NAME:-cohere-transcribe-2}"
 STT_FAMILY="${STT_FAMILY:-cohere_asr2}"
 
