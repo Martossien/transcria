@@ -11,11 +11,11 @@ Voir docs/archive/BENCHMARK.md pour la description complète des résultats et r
 Matrices disponibles (--matrix) :
   base     : 24 combos standard (5 dimensions : scene/sep/norm/filter/stt)
   extended : 12 combos exploration (diarization, décodage Whisper, Cohere rp)
-  stt      : 48 combos Profil A (8 backends STT × 3 diarizations × 2 VAD)
+  stt      : 54 combos Profil A (9 backends STT × 3 diarizations × 2 VAD)
   vad      : 8 combos ciblés VAD final / VAD interne Whisper
   cohere_tune : 9 combos Cohere + pyannote pour calibrage qualité/vitesse
   pyannote_tune : 14 combos calibrage diarisation / chunking pyannote
-  all      : base + extended + stt + vad + cohere_tune + pyannote_tune (115 combos)
+  all      : base + extended + stt + vad + cohere_tune + pyannote_tune (121 combos)
 
 Utilisation rapide (sans LLM, 4 GPUs) :
     python scripts/bench/bench_audio.py \\
@@ -279,7 +279,9 @@ assert len(EXTENDED_COMBO_MATRIX) == 12, (
 # requiert moss.moss_site provisionné) le 2026-07-12.
 # cohere_tf5 ajouté EN FIN (2026-08-06, S43-S48) : mêmes poids que cohere via la pile
 # Transformers 5 isolée (cohere_tf5.tf5_site → site moss). Action item du bench réel.
-_STT_BACKENDS = ["cohere", "whisper", "granite", "parakeet", "voxtral", "kroko", "moss", "cohere_tf5"]
+# cohere2 ajouté EN FIN (2026-12-11, S49-S54) : Cohere Transcribe 2.0 SERVI par audio.cpp —
+# exige --remote-stt vers le serveur (scripts/launch_stt_cohere2.sh).
+_STT_BACKENDS = ["cohere", "whisper", "granite", "parakeet", "voxtral", "kroko", "moss", "cohere_tf5", "cohere2"]
 _DIARIZATION_OPTIONS = [
     {"key": "pyannote", "skip": False, "override": None},
     {"key": "sortformer", "skip": False, "override": "models.diarization_backend=sortformer"},
@@ -315,9 +317,9 @@ for _stt in _STT_BACKENDS:
                 "label_extra": f"{_stt}+{_dia['key']}+{_vad['key']}",
             })
 
-# 8 backends × 3 diarisations × 2 VAD (append-only — cf. commentaire de _STT_BACKENDS).
-assert len(STT_COMBO_MATRIX) == 48, (
-    f"La matrice STT devrait contenir 48 combos, pas {len(STT_COMBO_MATRIX)}"
+# 9 backends × 3 diarisations × 2 VAD (append-only — cf. commentaire de _STT_BACKENDS).
+assert len(STT_COMBO_MATRIX) == 54, (
+    f"La matrice STT devrait contenir 54 combos, pas {len(STT_COMBO_MATRIX)}"
 )
 
 
@@ -721,7 +723,7 @@ def parse_args() -> argparse.Namespace:
              "vad (8 combos ciblés VAD final / VAD interne Whisper), "
              "cohere_tune (9 combos Cohere + pyannote), "
              "pyannote_tune (14 combos diarisation/chunking pyannote), "
-             "all (115 combos) — défaut: base",
+             "all (121 combos) — défaut: base",
     )
     parser.add_argument(
         "--combos", type=str, default=None,

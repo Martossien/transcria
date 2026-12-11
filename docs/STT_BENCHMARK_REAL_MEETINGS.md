@@ -96,8 +96,15 @@ STT), same GPU pool, deliverable language pinned to French, no session lexicon
 | **voxtral Mini 3B** | **0.427** | **0.203** | 0.97 | ~0.000 | 130 s |
 | whisper large-v3 | 0.437 | 0.204 | 0.96 | 0.000 | 112 s |
 | cohere | 0.460 | 0.211 | 1.02 | 0.000 | **84 s** |
+| cohere2 — Cohere Transcribe 2.0 2B served by audio.cpp ² | 0.443 | 0.204 | 1.07 | 0.000 | **46 s** |
 | cohere_tf5 (same weights, Transformers 5 stack) | 0.495 | 0.226 | 1.04 | 0.000 | 267 s ¹ |
 | granite 4.1 2B | 0.643 | 0.376 | **0.79** | 0.02–0.07 | 143 s |
+
+² cohere2 scored 2026-12-11 (`--combos S49 --remote-stt …`), with cohere and whisper re-run the
+same day as controls: both reproduced their figures above exactly (0.460 and 0.437; 105 s and
+116 s per window on that day). Turn-chunking costs this model most of its lead: fed the whole
+5-minute window in one request it scores **0.377** (see the served-engines table below) — long
+context is where it wins, short diarization turns are not.
 
 ¹ cohere_tf5 scored 2026-08-06 on the same 8 windows. Its **pure transcription is
 genuinely fast** (~15 s per 5-min window, batched) — but each run pays ~3 min of
