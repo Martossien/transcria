@@ -2199,6 +2199,10 @@ msgstr "nemotron — bereitgestellte Laufzeit parakeet.cpp (auf dieser Maschine 
 msgid "voxtralrt — runtime servi audio.cpp (auto-configuré sur cette machine)"
 msgstr "voxtralrt — bereitgestellte Laufzeit audio.cpp (auf dieser Maschine automatisch konfiguriert)"
 
+#: transcria/web/config_form.py:26
+msgid "cohere2 — Cohere Transcribe 2.0, runtime servi audio.cpp (auto-configuré sur cette machine)"
+msgstr "cohere2 — Cohere Transcribe 2.0, bereitgestellte Laufzeit audio.cpp (auf dieser Maschine automatisch konfiguriert)"
+
 #: transcria/web/config_form.py:26 transcria/web/config_form.py:33
 msgid "remote — nœud de ressources distant"
 msgstr "remote — entfernter Ressourcenknoten"

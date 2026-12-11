@@ -118,7 +118,7 @@ def check_remote_stt_control_plane(cfg: dict) -> CheckResult:
     return CheckResult(name, OK, _t("stt_ok", n=len(remote_backends), m=len(urls)))
 
 def check_served_stt_runtimes(cfg: dict) -> CheckResult:
-    """Runtimes STT servis déclarés (qwen3asr/voxtralrt/nemotron) : binaire provisionné + commit épinglé.
+    """Runtimes STT servis déclarés (qwen3asr/voxtralrt/cohere2/nemotron) : binaire provisionné + commit épinglé.
 
     Le manifeste `resource_node.engines` peut déclarer un moteur dont le runtime n'a
     jamais été construit (ou l'a été sur un ancien SHA après une montée de version) —
@@ -137,6 +137,10 @@ def check_served_stt_runtimes(cfg: dict) -> CheckResult:
             audiocpp_is_complete(audiocpp_home(runtimes_dir), AUDIOCPP_PINNED_COMMIT)
             and (audiocpp_home(runtimes_dir) / "src" / "models"
                  / "Voxtral-Mini-4B-Realtime-2602-GGUF").is_dir()
+        )),
+        "cohere2": ("audiocpp", lambda: (
+            audiocpp_is_complete(audiocpp_home(runtimes_dir), AUDIOCPP_PINNED_COMMIT)
+            and (audiocpp_home(runtimes_dir) / "src" / "models" / "Cohere-Transcribe-2-GGUF").is_dir()
         )),
         "nemotron": ("parakeetcpp", lambda: parakeetcpp_is_complete(parakeetcpp_home(runtimes_dir), PARAKEETCPP_PINNED_COMMIT)),
     }

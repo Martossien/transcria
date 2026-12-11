@@ -238,7 +238,7 @@ class TestLibellesDesMoteurs:
 
     def test_runtimes_servis_proposes_dans_le_backend_principal(self):
         field = next(f for sec in CONFIG_FORM_SECTIONS for f in sec["fields"] if f["path"] == "models.stt_backend")
-        for served in ("qwen3asr", "nemotron", "voxtralrt"):
+        for served in ("qwen3asr", "nemotron", "voxtralrt", "cohere2"):
             assert served in field["options"]
         assert set(field["option_labels"]) <= set(field["options"])
 

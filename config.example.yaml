@@ -1049,6 +1049,7 @@ inference:
       # qwen3asr:  { url: "http://127.0.0.1:8021/v1", model: "qwen3-asr-1.7b", response_format: "json", fallback_backend: "whisper" }
       # nemotron:  { url: "http://127.0.0.1:8022/v1", model: "nemotron",       response_format: "json", fallback_backend: "parakeet" }
       # voxtralrt: { url: "http://127.0.0.1:8024/v1", model: "voxtral-mini-4b-rt", response_format: "json", fallback_backend: "whisper" }  # Voxtral 4B Mistral, GGUF audio.cpp
+      # cohere2:   { url: "http://127.0.0.1:8025/v1", model: "cohere-transcribe-2", response_format: "json", fallback_backend: "whisper" }  # Cohere Transcribe 2.0 (non gated), GGUF audio.cpp ≥ 0.9.8
 
 # Config du NŒUD DE RESSOURCES — ou de l'ALL-IN-ONE qui sert ses propres moteurs STT
 # (laisser absent côté frontale split).
@@ -1068,6 +1069,7 @@ inference:
 #     - { name: qwen3asr, script: scripts/launch_stt_qwen3asr.sh, gpu: 0, gpu_mem: 0.25, port: 8021 }
 #     - { name: nemotron, script: scripts/launch_stt_nemotron.sh, gpu: 0, gpu_mem: 0.10, port: 8022, health_mode: http_any }
 #     - { name: voxtralrt, script: scripts/launch_stt_voxtral.sh, gpu: 0, gpu_mem: 0.20, port: 8024 }  # Voxtral 4B (audio.cpp, /v1/models standard)
+#     - { name: cohere2, script: scripts/launch_stt_cohere2.sh, gpu: 0, gpu_mem: 0.15, port: 8025 }  # Cohere Transcribe 2.0 (audio.cpp ≥ 0.9.8)
 #   # idle_timeout_s > 0 : arrêt automatique du moteur après N secondes d'inactivité (idle-stop). 0 = résident.
 
 # ---------------------------------------------------------------------------

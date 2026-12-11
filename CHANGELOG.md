@@ -169,6 +169,19 @@ modèle de données peuvent évoluer sans garantie de rétrocompatibilité jusqu
   `LD_LIBRARY_PATH` que les profils (dossier du binaire en tête). Sans cela, le précompilé
   v1.1.1, dont les `.so` sont à côté du binaire, était déclaré « ne se chargera pas » à tort.
 
+#### Cohere Transcribe 2.0 (moteur servi `cohere2`) et audio.cpp v0.9.8
+
+- **Nouveau moteur STT servi `cohere2`** : Cohere Transcribe 2.0 (2B, Apache-2.0, **non gated** —
+  aucun token Hugging Face) servi par audio.cpp. Mesuré sur nos 8 fenêtres de réunion réelle :
+  **WER 0,377, le meilleur du banc**, ~6 s par fenêtre de 5 min, ~3,1 Gio de VRAM (témoin
+  Qwen3-ASR le même jour : 0,402). Opt-in comme les autres moteurs servis : page Modèles ou
+  Réglages (port 8025, `scripts/launch_stt_cohere2.sh`). Le backend par défaut ne change pas.
+- **audio.cpp v0.9.8** (précompilé CPU et build CUDA, trois Dockerfiles). Fumé contre la
+  v0.9.3 : tours de diarisation Nemotron 3 identiques (CPU et CUDA), texte Qwen3-ASR identique.
+  Après mise à jour, reconstruire le runtime : `installer.cli audiocpp --force` (les poids sont
+  conservés) et `installer.cli audiocpp --prebuilt`.
+- `scripts/stop_stt.sh` couvre aussi les ports 8024 et 8025.
+
 #### Retours utilisateurs
 
 - **Notifications** : bilan d'accueil admin (SMTP désactivé, hôte manquant, comptes sans

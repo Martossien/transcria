@@ -86,6 +86,15 @@ _SERVED_STT_SOURCES: dict[str, dict] = {
         "gated": False, "license": "Apache-2.0",
         "license_url": "https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-2602", "est_gb": 5.1,
     },
+    # Cohere Transcribe 2.0 (2B) servi par audio.cpp en GGUF Q8_0 — même runtime, famille
+    # cohere_asr2 (audio.cpp ≥ v0.9.8). Non gated, contrairement au Cohere natif.
+    "cohere2": {
+        "repo": "audio-cpp/audio.cpp-gguf", "kind": "runtime",
+        "target_subdir": "audiocpp/src/models/Cohere-Transcribe-2-GGUF",
+        "file": "cohere_transcribe_2_q8_0",
+        "gated": False, "license": "Apache-2.0",
+        "license_url": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0", "est_gb": 2.4,
+    },
 }
 
 

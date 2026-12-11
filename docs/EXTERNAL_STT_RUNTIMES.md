@@ -8,9 +8,10 @@ intégrés, **épinglés sur les commits qualifiés** par notre benchmark de ré
 
 | Backend | Runtime | Modèle recommandé | Mesuré chez nous | Port |
 |---|---|---|---|---|
-| `qwen3asr` | [audio.cpp](https://github.com/0xShug0/audio.cpp) (0xShug0) | Qwen3-ASR-1.7B (Apache-2.0 ; GGUF Q8 ~1,9 Go depuis release-0.5.1, snapshot HF ~3,9 Go des installs antérieures toujours servable) | **WER 0,421 — 2ᵉ du banc entier**, ~12 s/fenêtre de 5 min | 8021 |
+| `qwen3asr` | [audio.cpp](https://github.com/0xShug0/audio.cpp) (0xShug0) | Qwen3-ASR-1.7B (Apache-2.0 ; GGUF Q8 ~1,9 Go depuis release-0.5.1, snapshot HF ~3,9 Go des installs antérieures toujours servable) | **WER 0,421** (0,402 remesuré en v0.9.8), ~11 s/fenêtre de 5 min | 8021 |
 | `nemotron` | [parakeet.cpp](https://github.com/mudler/parakeet.cpp) (mudler, MIT) | Nemotron 3.5 ASR 0.6B (GGUF f16, 1,4 Go) | **WER 0,492 — ~2 s/fenêtre de 5 min** | 8022 |
 | `voxtralrt` | [audio.cpp](https://github.com/0xShug0/audio.cpp) (0xShug0) | Voxtral-Mini-4B-Realtime (Mistral, Apache-2.0, GGUF Q8_0 ~5,1 Go) | transcription cohérente validée (smoke) — **WER réunions réelles à mesurer** | 8024 |
+| `cohere2` | [audio.cpp](https://github.com/0xShug0/audio.cpp) (0xShug0, ≥ v0.9.8) | Cohere Transcribe 2.0 2B (Apache-2.0, **non gated** ; GGUF Q8_0 ~2,4 Go) | **WER 0,377 — 1ᵉʳ du banc entier**, ~6 s/fenêtre de 5 min, ~3,1 Gio de VRAM | 8025 |
 
 Les backends natifs (whisper, cohere, voxtral, kroko, moss…) restent le repli — les
 runtimes servis sont **additifs, jamais une dépendance dure**.
@@ -27,6 +28,8 @@ venv/bin/python -m transcria.installer.cli audiocpp --with-model   # build CUDA 
 # (spec v1 depuis release-0.5.1 — l'historique model_manager.py est déprécié) :
 #   runtimes/audiocpp/venv/bin/python runtimes/audiocpp/src/tools/model_manager_v2.py \
 #       install voxtral_realtime_q8_0   (cwd = runtimes/audiocpp/src ; ou page « Modèles »)
+# GGUF Cohere Transcribe 2.0 (facultatif, backend cohere2), même gestionnaire :
+#       install cohere_transcribe_2_q8_0     (2B ; le Nano : cohere_transcribe_2_nano_q8_0)
 
 # parakeet.cpp : clone épinglé (submodules ggml) + build CUDA
 venv/bin/python -m transcria.installer.cli parakeetcpp
@@ -93,6 +96,11 @@ inference:
         model: "voxtral-mini-4b-rt"
         response_format: "json"
         fallback_backend: "whisper"
+      cohere2:                     # Cohere Transcribe 2.0 (2B), même runtime audio.cpp
+        url: "http://127.0.0.1:8025/v1"
+        model: "cohere-transcribe-2"
+        response_format: "json"
+        fallback_backend: "whisper"
 
 resource_node:                     # all-in-one : la machine EST son nœud de ressources
   engines:
@@ -100,6 +108,7 @@ resource_node:                     # all-in-one : la machine EST son nœud de re
     - { name: nemotron, script: scripts/launch_stt_nemotron.sh, gpu: 5, gpu_mem: 0.10, port: 8022,
         health_path: /health }     # parakeet-server n'a pas de /v1/models
     - { name: voxtralrt, script: scripts/launch_stt_voxtral.sh, gpu: 5, gpu_mem: 0.20, port: 8024 }
+    - { name: cohere2, script: scripts/launch_stt_cohere2.sh, gpu: 5, gpu_mem: 0.15, port: 8025 }
 ```
 
 **Démarrage automatique** : en all-in-one, une URL loopback + un moteur homonyme déclaré
@@ -127,6 +136,13 @@ tête des scripts de lancement).
   lanceur dédié `scripts/launch_stt_voxtral.sh`, port 8024). Le modèle supporte le mode
   `streaming` en amont — non exploité ici (transcription batch), mais utile pour un futur
   chantier temps réel.
+- **Cohere Transcribe 2.0 via audio.cpp** (backend `cohere2`, audio.cpp ≥ v0.9.8) : modèle 2B de
+  Cohere (Apache-2.0, **non gated** — aucun token Hugging Face, contrairement au backend natif
+  `cohere`), servi en GGUF Q8_0 par le MÊME binaire (famille `cohere_asr2` — le nom `cohere_asr_v2`
+  des pré-versions n'existe plus), lanceur `scripts/launch_stt_cohere2.sh`, port 8025. Mesuré le
+  2026-12-11 sur nos 8 fenêtres de référence : WER moyen 0,377 (témoin Qwen3-ASR le même jour :
+  0,402), ~6 s par fenêtre de 5 min, ~3,1 Gio de VRAM ; le Nano (450M, ~1,2 Gio) fait 0,417 en
+  ~3,5 s. Sans `language`, la langue est détectée. L'endpoint standard rend le texte seul.
 - **Spec de modèle (audio.cpp ≥ `edbdf586`)** : le serveur résout un « model spec » par
   famille. Le binaire est donc compilé avec `AUDIOCPP_DEPLOYMENT_BUILD=ON` (specs `.json`
   embarqués) pour rester auto-suffisant une fois copié hors de `src/` (installeur **et** les

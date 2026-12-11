@@ -542,7 +542,7 @@ def admin_models_diarization_activate():
 @login_required
 @requires(Permission.MANAGE_CONFIG)
 def admin_models_served_stt_activate():
-    """Active un moteur STT servi (qwen3asr/nemotron/voxtralrt) en un clic : route + moteur déclaré sur la
+    """Active un moteur STT servi (qwen3asr/nemotron/voxtralrt/cohere2) en un clic : route + moteur déclaré sur la
     carte la plus libre, puis choisi comme moteur du pipeline (``target=pipeline``) ou du résumé seul
     (``target=summary``). Refusé tant que le runtime n'est pas construit ; poids manquants = avertissement
     (téléchargeables ensuite depuis cette page). Pris en compte au prochain traitement."""

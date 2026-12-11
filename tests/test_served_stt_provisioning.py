@@ -45,6 +45,23 @@ def test_plan_pose_route_et_moteur_depuis_les_conventions():
     assert n.engine["health_path"] == "/health" and n.spec["fallback_backend"] == "parakeet"
 
 
+def test_cohere2_moteur_servi_complet():
+    """Cohere Transcribe 2.0 (audio.cpp ≥ 0.9.8) : conventions, poids et doctor alignés."""
+    from transcria import models_catalog
+
+    rt = sr.SERVED_STT["cohere2"]
+    assert (rt.runtime, rt.port, rt.model_id, rt.fallback_backend) == ("audiocpp", 8025, "cohere-transcribe-2", "whisper")
+    launcher = Path(rt.script).read_text(encoding="utf-8")
+    assert "cohere_asr2" in launcher and "cohere_asr_v2" not in launcher            # famille renommée en amont
+    src = models_catalog._SERVED_STT_SOURCES["cohere2"]
+    assert src["kind"] == "runtime" and src["file"] == "cohere_transcribe_2_q8_0" and src["gated"] is False
+    assert src["target_subdir"].split("/")[-1] in launcher                           # même dossier de poids
+    p = prov.plan_served_backend(LOCAL, "cohere2", gpu_index=3)
+    assert p.engine["script"] == "scripts/launch_stt_cohere2.sh" and p.engine["port"] == 8025 and p.engine["gpu"] == 3
+    assert p.spec == {"url": "http://127.0.0.1:8025/v1", "model": "cohere-transcribe-2", "response_format": "json",
+                      "fallback_backend": "whisper"}
+
+
 def test_plan_conserve_ce_que_l_admin_a_deja_regle():
     cfg = {"models": {}, "inference": {"mode": "remote", "stt": {"backends": {
         "qwen3asr": {"url": "http://10.0.0.9:9000/v1", "model": "perso"}}}},

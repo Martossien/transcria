@@ -23,6 +23,7 @@ _STT_OPTION_LABELS = {
     "qwen3asr": _l("qwen3asr — runtime servi audio.cpp (auto-configuré sur cette machine)"),
     "nemotron": _l("nemotron — runtime servi parakeet.cpp (auto-configuré sur cette machine)"),
     "voxtralrt": _l("voxtralrt — runtime servi audio.cpp (auto-configuré sur cette machine)"),
+    "cohere2": _l("cohere2 — Cohere Transcribe 2.0, runtime servi audio.cpp (auto-configuré sur cette machine)"),
     "remote": _l("remote — nœud de ressources distant"),
 }
 _DIAR_OPTION_LABELS = {
@@ -70,7 +71,7 @@ CONFIG_FORM_SECTIONS: list[dict] = [
         "fields": [
             {"path": "models.stt_backend", "label": _l("Backend STT"), "type": "select",
              "options": ["cohere", "whisper", "granite", "parakeet", "voxtral", "kroko", "moss",
-                         "qwen3asr", "nemotron", "voxtralrt", "remote"],
+                         "qwen3asr", "nemotron", "voxtralrt", "cohere2", "remote"],
              "option_labels": _STT_OPTION_LABELS,
              "help": _l("Moteur de transcription par défaut (cohere recommandé). kroko = CPU uniquement "
                         "(zéro VRAM). qwen3asr/nemotron/voxtralrt = runtimes SERVIS audio.cpp/parakeet.cpp, "
@@ -80,7 +81,7 @@ CONFIG_FORM_SECTIONS: list[dict] = [
             {"path": "models.summary_stt_backend", "label": _l("Backend STT du résumé"), "type": "select",
              "nullable": True,
              "options": ["", "cohere", "whisper", "granite", "parakeet", "voxtral", "kroko", "moss",
-                         "qwen3asr", "nemotron", "voxtralrt"],
+                         "qwen3asr", "nemotron", "voxtralrt", "cohere2"],
              "option_labels": _STT_OPTION_LABELS,
              "help": _l("Moteur dédié à la transcription rapide de la phase résumé — vide = même moteur "
                         "que le pipeline. kroko = CPU pur (zéro VRAM) ; qwen3asr/nemotron/voxtralrt exigent "

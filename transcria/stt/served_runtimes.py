@@ -48,6 +48,12 @@ SERVED_STT: dict[str, ServedRuntime] = {
         name="voxtralrt", runtime="audiocpp", port=8024, model_id="voxtral-mini-4b-rt",
         script="scripts/launch_stt_voxtral.sh", fallback_backend="whisper", gpu_mem=0.20,
         label="Voxtral Mini 4B Realtime (audio.cpp)"),
+    # Cohere Transcribe 2.0 (2B, Apache-2.0, NON gated) — famille `cohere_asr2`, audio.cpp ≥ v0.9.8.
+    # Mesuré RTX 3090 : ~3,1 Gio. Repli whisper : le Cohere natif est gated (token HF).
+    "cohere2": ServedRuntime(
+        name="cohere2", runtime="audiocpp", port=8025, model_id="cohere-transcribe-2",
+        script="scripts/launch_stt_cohere2.sh", fallback_backend="whisper", gpu_mem=0.15,
+        label="Cohere Transcribe 2.0 (audio.cpp)"),
 }
 
 #: Commande de provisionnement du runtime (binaire) par famille — affichée quand il manque.

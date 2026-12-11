@@ -204,7 +204,7 @@ Exemples :
         "--stt-backend",
         choices=["cohere", "cohere_tf5", "whisper", "granite", "parakeet", "voxtral", "kroko", "moss",
                  # backends SERVIS (runtimes C++ — nécessitent --remote-stt vers le serveur)
-                 "qwen3asr", "nemotron", "voxtralrt"],
+                 "qwen3asr", "nemotron", "voxtralrt", "cohere2"],
         default="cohere",
         help=(
             "Backend STT demandé au départ (défaut: cohere). "
@@ -696,7 +696,9 @@ def apply_e2e_config(cfg: dict, args: argparse.Namespace) -> None:
     if args.remote_stt:
         # Cohere Transcribe (vLLM) refuse verbose_json → texte ; Whisper gère les segments ;
         # les runtimes C++ servis (audio.cpp/parakeet.cpp) renvoient du json simple.
-        rfmt = "json" if args.stt_backend in ("cohere", "qwen3asr", "nemotron") else "verbose_json"
+        from transcria.stt.served_runtimes import SERVED_STT  # import différé : script lancé hors pytest
+        served = SERVED_STT.get(args.stt_backend)
+        rfmt = "json" if (args.stt_backend == "cohere" or served) else "verbose_json"
         inference = cfg.setdefault("inference", {})
         inference["mode"] = "remote"
         stt = inference.setdefault("stt", {})
@@ -709,10 +711,8 @@ def apply_e2e_config(cfg: dict, args: argparse.Namespace) -> None:
         be["response_format"] = rfmt
         # served-model-name attendu par le serveur (cf. launch_stt_*.sh) ; ne pas
         # écraser une valeur déjà fournie par la config.
-        be.setdefault("model", {"cohere": "cohere-transcribe",
-                                "whisper": "whisper-large-v3",
-                                "qwen3asr": "qwen3-asr-1.7b",
-                                "nemotron": "nemotron"}.get(args.stt_backend, args.stt_backend))
+        be.setdefault("model", served.model_id if served else {
+            "cohere": "cohere-transcribe", "whisper": "whisper-large-v3"}.get(args.stt_backend, args.stt_backend))
         info(f"STT distant : {args.stt_backend} → {args.remote_stt} "
              f"(model={be['model']}, response_format={rfmt}, fallback_local=off)")
 

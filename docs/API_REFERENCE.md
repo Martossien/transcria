@@ -174,7 +174,7 @@
 | `/admin/models/download` | POST | connexion + Permission.MANAGE_CONFIG | _(docstring manquante)_ | `transcria.web.admin_routes` |
 | `/admin/models/ollama-activate` | POST | connexion + Permission.MANAGE_CONFIG | Bascule le modèle Ollama servi — symétrique du « Activer (servir) » des GGUF. | `transcria.web.admin_routes` |
 | `/admin/models/progress/<role>` | GET | connexion + Permission.MANAGE_CONFIG | _(docstring manquante)_ | `transcria.web.admin_routes` |
-| `/admin/models/served-stt-activate` | POST | connexion + Permission.MANAGE_CONFIG | Active un moteur STT servi (qwen3asr/nemotron/voxtralrt) en un clic : route + moteur déclaré sur la | `transcria.web.admin_routes` |
+| `/admin/models/served-stt-activate` | POST | connexion + Permission.MANAGE_CONFIG | Active un moteur STT servi (qwen3asr/nemotron/voxtralrt/cohere2) en un clic : route + moteur déclaré sur la | `transcria.web.admin_routes` |
 | `/api/jobs/<job_id>/analyze` | POST | connexion requise | _(docstring manquante)_ | `transcria.web.wizard_api` |
 | `/api/jobs/<job_id>/audio/excerpt` | GET | connexion requise | _(docstring manquante)_ | `transcria.web.downloads_api` |
 | `/api/jobs/<job_id>/available-lexicons` | GET | connexion requise | _(docstring manquante)_ | `transcria.web.lexicon_api` |
