@@ -15,7 +15,7 @@ from transcria.stt.transcriber_factory import get_backend_vram_mb, summary_backe
 from transcria.workflow.progress import progress_msg
 
 
-def preflight_remote_stt(config: dict, sl) -> dict | None:
+def preflight_remote_stt(config: dict, sl, reclaim=None) -> dict | None:
     """Pré-vol STT distant pour le RÉSUMÉ (exécuté HORS du pipeline principal).
 
     Le pipeline principal (`PipelineService._remote_resource_gate`) demande au nœud
@@ -30,7 +30,7 @@ def preflight_remote_stt(config: dict, sl) -> dict | None:
     """
     # Différé : la chaîne inference (client du nœud de ressources) ne sert qu'en split.
 
-    verdict = prepare_remote_resources(config)
+    verdict = prepare_remote_resources(config, reclaim=reclaim)
     if verdict.action == "proceed":
         return None
     if verdict.action == "defer":

@@ -46,7 +46,8 @@ def provision_backend(cfg: dict, name: str) -> ProvisionOutcome:
     """Pose route + moteur pour ``name`` dans une copie de ``cfg`` (runtime requis, poids = avertissement)."""
     if not runtime_present(name):
         return ProvisionOutcome(cfg, None, errors=(runtime_missing_message(name),))
-    prov = plan_served_backend(cfg, name, gpu_index=pick_gpu(inventory.snapshot()))
+    states = inventory.snapshot()
+    prov = plan_served_backend(cfg, name, gpu_index=pick_gpu(states), gpu_states=states)
     warnings = list(prov.warnings)
     if not served_stt_weights_present(name):
         warnings.append(_("Les poids du moteur %(n)s ne sont pas encore téléchargés : page Modèles, "

@@ -116,7 +116,16 @@ décisions propres à l'express :
   c'est la **sonde rejouée** (`psql` + `pg_isready`) qui tranche, jamais le code retour
   du gestionnaire de paquets.
 
-- **Sans token HF, sur une config fraîche**, le STT passe au moteur non-gated choisi
+- **Avec un GPU ≥ 12 Go, sur une config fraîche** (mode express), la transcription par défaut est
+  **Cohere Transcribe 2.0** servi par audio.cpp (backend `cohere2` : non gated, ~3 Gio de VRAM,
+  lancé à la demande). L'installateur compile audio.cpp en CUDA (plusieurs minutes ; il faut
+  `git`, `cmake`, un compilateur C++ et `nvcc`), télécharge ~2,4 Go de poids, **vérifie que le
+  serveur démarre**, puis seulement choisit ce moteur. Si une étape échoue — ou s'il manque de
+  quoi compiler — rien n'est changé : le moteur natif décrit ci-dessous reste en place, et il
+  sert de repli au moteur servi. `--no-served-stt` pour s'en passer ; à poser plus tard :
+  `venv/bin/python -m transcria.installer.cli default-stt --config config.yaml`. Sans GPU ou sur
+  une petite carte, ce moteur n'est pas proposé (l'archive CPU d'audio.cpp n'a pas de serveur).
+- **Sans token HF, sur une config fraîche**, le STT natif est le moteur non-gated choisi
   selon le matériel : **whisper** avec un GPU ≥ 12 Go (même choix que le quickstart
   Docker) ; **Kroko (STT CPU)** sur un GPU < 12 Go — le GPU entier reste à la LLM du
   palier 8 — ainsi que **sans GPU**. La diarisation est **« auto »** dans tous les cas

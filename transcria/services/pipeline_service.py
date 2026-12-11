@@ -135,7 +135,8 @@ class PipelineService:
 
     def _remote_resource_gate(self, job: Job, sl) -> PhaseOutcome | None:
         # Corps extrait vers services/pipeline_remote_gate.py (B2 lot 2).
-        return pipeline_remote_gate.remote_resource_gate(self.config, job, sl)
+        return pipeline_remote_gate.remote_resource_gate(
+            self.config, job, sl, reclaim=lambda: self.runner._reclaim_vram_from_idle_arbitrage_llm(sl))
 
     def _execute_pipeline(
         self,

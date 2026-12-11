@@ -149,3 +149,20 @@ def test_doctor_route_et_moteur_coherents():
     remote = {"models": {"summary_stt_backend": "nemotron"},
               "inference": {"stt": {"backends": {"nemotron": {"url": "http://10.0.0.5:8022/v1"}}}}}
     assert doc.check_served_stt_routing(remote).status == doc.OK                     # nœud distant : rien à lancer ici
+
+
+def test_admission_relevee_sur_petite_carte():
+    """0,15 × 12 Go = 1,8 Go : moins que les 3,3 Go mesurés de cohere2 — la fraction est relevée."""
+    from types import SimpleNamespace
+
+    from transcria.config.served_stt_provisioning import admission_fraction, plan_served_backend
+
+    petite = (SimpleNamespace(id=0, free_gib=11.0, total_gib=12.0),)
+    grande = (SimpleNamespace(id=0, free_gib=23.0, total_gib=24.0),)
+    assert admission_fraction("cohere2", grande, 0) == 0.15
+    relevee = admission_fraction("cohere2", petite, 0)
+    assert relevee * 12 * 1024 >= 3300 and relevee <= 0.30
+    assert admission_fraction("cohere2", (), 0) == 0.15           # sans inventaire : défaut
+    assert admission_fraction("nemotron", petite, 0) == 0.10      # sans mesure : défaut
+    prov = plan_served_backend({}, "cohere2", gpu_index=0, gpu_states=petite)
+    assert prov.engine["gpu_mem"] == relevee

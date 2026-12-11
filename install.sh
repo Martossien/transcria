@@ -45,6 +45,9 @@
 #   --no-nemotron-diar Ne pas poser la diarisation Nemotron 3 (binaire audio.cpp précompilé
 #                      55 Mo + poids 199 Mo, non gated) — retenue par défaut par
 #                      models.diarization_backend "auto" ; sans elle, auto = pyannote
+#   --no-served-stt    Ne pas poser le moteur STT servi par défaut (Cohere Transcribe 2.0 via
+#                      audio.cpp : compilation CUDA de plusieurs minutes + ~2,4 Go de poids,
+#                      machines à GPU, config fraîche) — garder whisper / Cohere natif
 #   --skip-doctor      Ne pas lancer scripts/doctor.py en fin d'installation
 #   --strict-doctor    Lancer doctor.py en mode strict (warnings = échec)
 #   --postgres         Configurer PostgreSQL (local : crée rôle/base ; distant : utilise une base existante)
@@ -71,7 +74,7 @@
 # fait que le bootstrap, les invites et le résumé. Il n'invoque Python que via :
 #   - transcria.installer.cli <phase>    : python-env, i18n-compile, config,
 #       config-proxy, opencode, llm-cloud, ollama, postgres, postgres-bootstrap,
-#       systemd, summary, recommend-llm, express, moss-site, audiocpp, parakeetcpp ;
+#       systemd, summary, recommend-llm, express, moss-site, audiocpp, parakeetcpp, default-stt ;
 #   - transcria.installer.cli <helper>   : prerequisites, hardware, paths,
 #       profiles, check-imports, models, arbitrage, summary-log, postgres-tools
 #       (helpers à CLI propre, transférés tels quels par cli.py) ;
@@ -216,6 +219,7 @@ NON_INTERACTIVE=false
 EXPERT_MODE=false      # --expert : pas-à-pas historique (sinon, TTY all-in-one = express)
 SKIP_DOCTOR=false
 WITH_STT_RUNTIMES=false   # --with-stt-runtimes : phases audiocpp+parakeetcpp (opt-in, GPU)
+WITH_SERVED_STT=true      # --no-served-stt : moteur STT servi par défaut (cohere2, GPU, config fraîche)
 WITH_NEMOTRON_DIAR=true   # --no-nemotron-diar : diarisation Nemotron 3 (défaut 0.4.7, CPU, sans token)
 WITH_MEETING_BOTS=false   # --with-meeting-bots : phase connectors (meeting-runner, opt-in)
 STRICT_DOCTOR=false
@@ -276,6 +280,7 @@ while [[ $# -gt 0 ]]; do
         --skip-doctor)     SKIP_DOCTOR=true; shift ;;
         --with-stt-runtimes) WITH_STT_RUNTIMES=true; shift ;;
         --no-nemotron-diar) WITH_NEMOTRON_DIAR=false; shift ;;
+        --no-served-stt) WITH_SERVED_STT=false; shift ;;
         --with-meeting-bots) WITH_MEETING_BOTS=true; shift ;;
         --strict-doctor)   STRICT_DOCTOR=true; shift ;;
         --postgres)        SETUP_PG=true; shift ;;
@@ -807,6 +812,7 @@ EXPRESS_OPEN_MODELS=false
 EXPRESS_STT_BACKEND=""
 EXPRESS_DIAR_BACKEND=""
 EXPRESS_LLM_CLOUD=false
+EXPRESS_SERVED_STT=""
 # La phase llm-cloud reste INTERACTIVE sur un vrai terminal même après la confirmation express
 # (qui bascule NON_INTERACTIVE=true) : le fournisseur et la clé ne font pas partie des défauts.
 LLM_CLOUD_TTY=false
@@ -829,12 +835,13 @@ if [[ "$NON_INTERACTIVE" = false && "$EXPERT_MODE" = false && -t 0 && "$INSTALL_
     [[ -n "${HF_TOKEN:-}" ]] && EXPRESS_CLI_ARGS+=(--has-hf-token)
     [[ "$INSTALL_SERVICE" = false ]] && EXPRESS_CLI_ARGS+=(--no-service)
     [[ "$LLM_CLOUD" = true ]] && EXPRESS_CLI_ARGS+=(--llm-cloud --llm-cloud-provider "$LLM_CLOUD_PROVIDER")
+    [[ "$WITH_SERVED_STT" = false ]] && EXPRESS_CLI_ARGS+=(--no-served-stt)
     if EXPRESS_OUT=$(PYTHONPATH="$INSTALL_DIR${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" "${EXPRESS_CLI_ARGS[@]}" 2>/dev/null); then
         log_section "$(t sec_express)"
         # Lignes machine séparées AVANT l'eval (convention recommend-llm) : les lignes
         # humaines du récapitulatif ne doivent pas déclencher de « sortie ignorée ».
         eval_named_shell_assignments "$(printf '%s\n' "$EXPRESS_OUT" | grep '^EXPRESS_' || true)" \
-            EXPRESS_SETUP_PG EXPRESS_OPEN_MODELS EXPRESS_STT_BACKEND EXPRESS_DIAR_BACKEND EXPRESS_LLM_CLOUD
+            EXPRESS_SETUP_PG EXPRESS_OPEN_MODELS EXPRESS_STT_BACKEND EXPRESS_DIAR_BACKEND EXPRESS_LLM_CLOUD EXPRESS_SERVED_STT
         while IFS= read -r line; do
             [[ -z "$line" || "$line" == EXPRESS_* ]] && continue
             log_info "$line"
@@ -1787,6 +1794,18 @@ if [[ "$WITH_STT_RUNTIMES" = true ]]; then
         || log_warn "Provisionnement parakeet.cpp échoué (relancer : venv/bin/python -m transcria.installer.cli parakeetcpp)"
     log_info "Runtimes servis : configurer ensuite les backends (cf. docs/EXTERNAL_STT_RUNTIMES.md)."
     log_info "Astuce : models.summary_stt_backend: qwen3asr accélère la phase résumé ×2,4 avec une meilleure qualité (bench docs/PISTES_AMELIORATION.md)."
+fi
+
+# ── Moteur STT servi par défaut (2026-12 — Cohere Transcribe 2.0 via audio.cpp) ─────────────
+# Décidé par le module express (config FRAÎCHE, GPU, chaîne de compilation CUDA présente) et
+# annoncé au récapitulatif. La phase compile le runtime, télécharge les poids, VÉRIFIE que le
+# serveur démarre, puis seulement bascule models.stt_backend : en cas d'échec, le backend natif
+# écrit plus haut reste en place (code 3, jamais bloquant). Opt-out : --no-served-stt.
+if [[ -n "$EXPRESS_SERVED_STT" && -f "$INSTALL_DIR/config.yaml" ]]; then
+    log_info "Transcription : mise en place du moteur servi $EXPRESS_SERVED_STT (compilation CUDA d'audio.cpp, plusieurs minutes)…"
+    python_module transcria.installer.cli default-stt --backend "$EXPRESS_SERVED_STT" \
+        --runtimes-dir "$INSTALL_DIR/runtimes" --config "$INSTALL_DIR/config.yaml" \
+        || log_warn "Moteur $EXPRESS_SERVED_STT non posé — la transcription garde le backend natif déjà configuré"
 fi
 
 # ── Diarisation Nemotron 3 (défaut 0.4.7 — models.diarization_backend "auto") ──────────

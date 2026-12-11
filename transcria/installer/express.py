@@ -14,7 +14,9 @@ libellé générique si le python système ne l'a pas.
 """
 from __future__ import annotations
 
+import os
 import re
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -47,6 +49,9 @@ EXPRESS_MESSAGES: dict[str, dict[str, str]] = {
                                   "(Nemotron 3, CPU) — le GPU entier reste à la LLM d'arbitrage (palier 8 Go)"),
         "models_open_cpu": ("Modèles : Kroko (transcription CPU pure, sans token) + diarisation « auto » "
                             "(Nemotron 3) sur CPU — machine sans GPU"),
+        "models_served": ("Modèles : Cohere Transcribe 2.0 (moteur servi audio.cpp, sans token HF — compilation "
+                          "CUDA de plusieurs minutes ; repli {fallback} si elle échoue) + diarisation « auto » "
+                          "(Nemotron 3 de 1 à 8 voix)"),
         "models_kept": "Modèles : configuration existante conservée (config.yaml déjà présent)",
         "llm_tier": "LLM d'arbitrage : llama.cpp, palier {tier} Go — {label}, téléchargé automatiquement",
         "llm_generic": "LLM d'arbitrage : llama.cpp, palier choisi selon la VRAM ({gb} Go), modèle téléchargé automatiquement",
@@ -83,6 +88,9 @@ EXPRESS_MESSAGES: dict[str, dict[str, str]] = {
                                   "(Nemotron 3, CPU) — the whole GPU stays free for the arbitration LLM (8 GB tier)"),
         "models_open_cpu": ("Models: Kroko (pure-CPU transcription, no token) + “auto” diarization "
                             "(Nemotron 3) on CPU — machine without GPU"),
+        "models_served": ("Models: Cohere Transcribe 2.0 (served by audio.cpp, no HF token — CUDA build takes "
+                          "several minutes; falls back to {fallback} if it fails) + “auto” diarization "
+                          "(Nemotron 3, 1 to 8 voices)"),
         "models_kept": "Models: existing configuration kept (config.yaml already present)",
         "llm_tier": "Arbitration LLM: llama.cpp, {tier} GB tier — {label}, downloaded automatically",
         "llm_generic": "Arbitration LLM: llama.cpp, tier picked from VRAM ({gb} GB), model downloaded automatically",
@@ -119,6 +127,9 @@ class ExpressPlan:
     diarization_backend: str
     recap: tuple[str, ...]
     llm_cloud: bool = False
+    # Moteur STT SERVI visé comme défaut (« cohere2 ») — posé en FIN d'installation par la phase
+    # ``default-stt`` ; ``stt_backend`` reste le backend natif sûr, écrit d'abord et gardé en repli.
+    served_stt: str = ""
 
 
 _SERVICES_RE = re.compile(r"^services\s*:\s*(#.*)?$")
@@ -208,6 +219,7 @@ def build_express_plan(
     llm_cloud: bool = False,
     cloud_provider: str = "",
     cloud_already_configured: bool = False,
+    can_build_cuda: bool = False,
 ) -> ExpressPlan:
     """Décisions + récapitulatif. ``llm_cloud`` = ``--llm-cloud`` demandé OU config déjà en cloud ;
     ``cloud_already_configured`` distingue le second cas (rien ne sera redemandé)."""
@@ -239,6 +251,14 @@ def build_express_plan(
             stt_backend = "kroko" if (gpu_count == 0 or small_gpu) else "whisper"
         diar_backend = "auto"
 
+    # Moteur servi par défaut (2026-12) : Cohere Transcribe 2.0 via audio.cpp, sur config FRAÎCHE,
+    # avec une carte qui loge aussi le repli natif, et de quoi compiler le serveur en CUDA. Sans
+    # GPU ou sur une petite carte : rien (le précompilé CPU d'audio.cpp n'a pas de serveur).
+    served_stt = ""
+    native_is_gpu = stt_backend == "whisper" or (has_hf_token and gpu_count > 0 and total_vram_mb >= 11500)
+    if (not config_exists) and can_build_cuda and native_is_gpu:
+        served_stt = "cohere2"
+
     lines: list[str] = [t("profile")]
     if gpu_count > 0:
         lines.append(t("hw_gpus", n=gpu_count, gb=round(total_vram_mb / 1024)))
@@ -259,6 +279,8 @@ def build_express_plan(
         lines.append(t("db_sqlite_no_server"))
     if config_exists:
         lines.append(t("models_kept"))
+    elif served_stt:
+        lines.append(t("models_served", fallback="Cohere natif" if has_hf_token else "whisper"))
     elif has_hf_token:
         lines.append(t("models_token"))
     elif stt_backend == "kroko":
@@ -276,7 +298,20 @@ def build_express_plan(
     lines.append(t("admin"))
     return ExpressPlan(setup_pg=setup_pg, open_models=open_models,
                        stt_backend=stt_backend, diarization_backend=diar_backend,
-                       recap=tuple(lines), llm_cloud=llm_cloud)
+                       recap=tuple(lines), llm_cloud=llm_cloud, served_stt=served_stt)
+
+
+def cuda_build_toolchain_present(*, which=shutil.which, isfile=os.path.isfile) -> bool:
+    """De quoi compiler audio.cpp en CUDA : git, cmake, un compilateur C++ et nvcc (PATH ou
+    emplacements usuels du toolkit — le PATH d'un shell d'installation n'a pas toujours CUDA)."""
+    if not (which("git") and which("cmake") and (which("g++") or which("c++"))):
+        return False
+    if which("nvcc"):
+        return True
+    cuda_home = os.environ.get("CUDA_HOME") or os.environ.get("CUDA_PATH") or ""
+    candidates = [os.path.join(cuda_home, "bin", "nvcc")] if cuda_home else []
+    candidates += ["/usr/local/cuda/bin/nvcc", "/opt/cuda/bin/nvcc"]
+    return any(isfile(c) for c in candidates)
 
 
 def render_shell(plan: ExpressPlan) -> str:
@@ -286,5 +321,6 @@ def render_shell(plan: ExpressPlan) -> str:
         f"EXPRESS_OPEN_MODELS={'true' if plan.open_models else 'false'}\n"
         f"EXPRESS_STT_BACKEND={plan.stt_backend}\n"
         f"EXPRESS_DIAR_BACKEND={plan.diarization_backend}\n"
-        f"EXPRESS_LLM_CLOUD={'true' if plan.llm_cloud else 'false'}"
+        f"EXPRESS_LLM_CLOUD={'true' if plan.llm_cloud else 'false'}\n"
+        f"EXPRESS_SERVED_STT={plan.served_stt}"
     )

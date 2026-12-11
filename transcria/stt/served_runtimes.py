@@ -33,12 +33,17 @@ class ServedRuntime:
     label: str
     response_format: str = "json"
     health_path: str = ""        # parakeet-server n'a pas de /v1/models
+    # Empreinte MESURÉE en Mio (0 = inconnue). ``gpu_mem`` est une fraction de carte calée sur
+    # 24 Go : sur une carte plus petite elle sous-estime le besoin (0,15 × 12 Go = 1,8 Go pour un
+    # moteur de 3,1 Gio ⇒ admis puis OOM au lancement). Le plan relève la fraction en conséquence.
+    vram_mb: int = 0
 
 
 SERVED_STT: dict[str, ServedRuntime] = {
     "qwen3asr": ServedRuntime(
         name="qwen3asr", runtime="audiocpp", port=8021, model_id="qwen3-asr-1.7b",
         script="scripts/launch_stt_qwen3asr.sh", fallback_backend="whisper", gpu_mem=0.25,
+        vram_mb=4100,
         label="Qwen3-ASR 1.7B (audio.cpp)"),
     "nemotron": ServedRuntime(
         name="nemotron", runtime="parakeetcpp", port=8022, model_id="nemotron",
@@ -53,6 +58,7 @@ SERVED_STT: dict[str, ServedRuntime] = {
     "cohere2": ServedRuntime(
         name="cohere2", runtime="audiocpp", port=8025, model_id="cohere-transcribe-2",
         script="scripts/launch_stt_cohere2.sh", fallback_backend="whisper", gpu_mem=0.15,
+        vram_mb=3300,
         label="Cohere Transcribe 2.0 (audio.cpp)"),
 }
 

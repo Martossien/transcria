@@ -121,7 +121,8 @@ class WorkflowRunner:
         return summary.run_audio_scene_before_participants(self, job, audio_path, config, sl)
 
     def _preflight_remote_stt(self, config: dict, sl) -> dict | None:
-        return summary_stt.preflight_remote_stt(config, sl)
+        return summary_stt.preflight_remote_stt(
+            config, sl, reclaim=lambda: self._reclaim_vram_from_idle_arbitrage_llm(sl))
 
     def _run_quick_transcription(
         self, job: Job, audio_path: str, config: dict, sl

@@ -585,6 +585,8 @@ def _add_express_parser(sub: argparse._SubParsersAction) -> None:
     p.add_argument("--llm-cloud", action="store_true",
                    help="LLM d'arbitrage chez un fournisseur externe (palier zéro GPU)")
     p.add_argument("--llm-cloud-provider", default="", help="fournisseur cloud annoncé au récapitulatif")
+    p.add_argument("--no-served-stt", action="store_true",
+                   help="ne pas proposer le moteur STT servi par défaut (cohere2) : backends natifs seulement")
 
 
 def _cmd_express(args: argparse.Namespace) -> int:
@@ -621,6 +623,7 @@ def _cmd_express(args: argparse.Namespace) -> int:
         llm_cloud=args.llm_cloud or cloud_configured,
         cloud_provider=args.llm_cloud_provider,
         cloud_already_configured=cloud_configured and not args.llm_cloud,
+        can_build_cuda=(not args.no_served_stt) and express.cuda_build_toolchain_present(),
     )
     print(express.render_shell(plan))
     for line in plan.recap:
@@ -850,6 +853,28 @@ def _cmd_audiocpp(args: argparse.Namespace) -> int:
     return 0
 
 
+def _add_default_stt_parser(sub: argparse._SubParsersAction) -> None:
+    p = sub.add_parser(
+        "default-stt",
+        help="Fait d'un moteur STT servi (cohere2) le backend par défaut : runtime audio.cpp CUDA, poids, "
+             "vérification du démarrage, puis bascule de models.stt_backend — rien n'est changé si une étape échoue.",
+    )
+    p.add_argument("--backend", default="cohere2", help="Moteur servi à poser (défaut cohere2)")
+    p.add_argument("--runtimes-dir", default="./runtimes",
+                   help="Racine des runtimes (défaut ./runtimes, surchargeable TRANSCRIA_RUNTIMES_DIR)")
+    p.add_argument("--config", required=True, help="config.yaml à compléter")
+
+
+def _cmd_default_stt(args: argparse.Namespace) -> int:
+    """Code 0 = moteur servi choisi ; 3 = non posé (le backend natif reste, l'installation continue)."""
+    # Différé : la tête de ce CLI reste stdlib-pure (phase python-env sous le python système) ;
+    # cette phase lit config.yaml et l'inventaire GPU (PyYAML/ruamel/torch du venv).
+    from transcria.installer.served_stt_config import run_default_stt
+
+    return run_default_stt(args.backend, resolve_runtimes_dir(args.runtimes_dir), Path(args.config),
+                           Path(__file__).resolve().parents[2], Console())
+
+
 def _add_parakeetcpp_parser(sub: argparse._SubParsersAction) -> None:
     p = sub.add_parser(
         "parakeetcpp",
@@ -945,6 +970,7 @@ def main(argv: list[str] | None = None) -> int:
     _add_audiocpp_parser(sub)
     _add_nemotron_diar_parser(sub)
     _add_parakeetcpp_parser(sub)
+    _add_default_stt_parser(sub)
     args = parser.parse_args(argv)
 
     if args.command == "python-env":
@@ -989,6 +1015,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_nemotron_diar(args)
     if args.command == "parakeetcpp":
         return _cmd_parakeetcpp(args)
+    if args.command == "default-stt":
+        return _cmd_default_stt(args)
     parser.error(f"commande inconnue : {args.command}")  # pragma: no cover - argparse garde l'exhaustivité
     return 2
 

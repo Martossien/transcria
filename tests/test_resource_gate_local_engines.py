@@ -204,3 +204,65 @@ def test_multi_instance_primaire_busy_defer():
     verdict = _gate(cfg, sup)
     assert verdict.action == "defer"
     assert sup.calls == ["qwen3asr"]  # pas d'ensure secondaire après defer
+
+
+class _BusyPuisLance:
+    """Superviseur « busy » tant que la VRAM n'a pas été rendue, puis lancement."""
+
+    def __init__(self):
+        self.calls = 0
+        self.vram_rendue = False
+
+    def ensure_ready(self, spec):
+        self.calls += 1
+        status = "launched" if self.vram_rendue else "busy"
+        return SimpleNamespace(status=status, gpu_index=0, reason="VRAM saturée",
+                               ok=status == "launched")
+
+
+def _gate_reclaim(sup, reclaim):
+    return prepare_remote_resources(
+        _config("http://127.0.0.1:8021/v1"),
+        client_factory=lambda _cfg: None,
+        supervisor_factory=lambda _cfg: sup,
+        reclaim=reclaim,
+    )
+
+
+def test_busy_recupere_la_llm_inactive_puis_retente_une_fois():
+    sup = _BusyPuisLance()
+
+    def reclaim():
+        sup.vram_rendue = True
+        return True
+
+    verdict = _gate_reclaim(sup, reclaim)
+    assert verdict.action == "proceed" and "launched" in verdict.reason
+    assert sup.calls == 2
+
+
+def test_busy_sans_llm_a_arreter_reste_defer_sans_second_essai():
+    sup = _BusyPuisLance()
+    verdict = _gate_reclaim(sup, lambda: False)
+    assert verdict.action == "defer"
+    assert sup.calls == 1
+
+
+def test_recuperation_en_echec_ne_casse_pas_le_gate():
+    sup = _BusyPuisLance()
+
+    def reclaim():
+        raise RuntimeError("allocateur indisponible")
+
+    assert _gate_reclaim(sup, reclaim).action == "defer"
+
+
+def test_moteur_pret_ne_touche_jamais_la_llm():
+    appels = []
+    verdict = prepare_remote_resources(
+        _config("http://127.0.0.1:8021/v1"),
+        client_factory=lambda _cfg: None,
+        supervisor_factory=lambda _cfg: FakeSupervisor(status="ready"),
+        reclaim=lambda: appels.append(1) or True,
+    )
+    assert verdict.action == "proceed" and appels == []

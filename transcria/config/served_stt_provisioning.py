@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import copy
 import io
+import math
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -60,6 +61,25 @@ def pick_gpu(states: list | tuple) -> int:
     return best[1] if best else 0
 
 
+def admission_fraction(backend: str, states: list | tuple, gpu_index: int) -> float:
+    """Fraction de carte à déclarer pour l'admission VRAM de ``backend`` sur la carte ``gpu_index``.
+
+    Défaut du moteur, RELEVÉ quand la carte est trop petite pour que cette fraction couvre
+    l'empreinte mesurée (``vram_mb``). Sans inventaire ou sans mesure : le défaut."""
+    rt = SERVED_STT[backend]
+    if not rt.vram_mb:
+        return rt.gpu_mem
+    for st in states:
+        if int(getattr(st, "id", -1)) != int(gpu_index):
+            continue
+        total_mb = float(getattr(st, "total_gib", 0.0) or 0.0) * 1024
+        if total_mb <= 0:
+            break
+        needed = math.ceil(rt.vram_mb / total_mb * 100) / 100
+        return min(0.95, max(rt.gpu_mem, needed))
+    return rt.gpu_mem
+
+
 def _used_ports(cfg: dict) -> set[int]:
     ports: set[int] = set()
     for entry in ((cfg.get("resource_node") or {}).get("engines") or []):
@@ -76,8 +96,11 @@ def _used_ports(cfg: dict) -> set[int]:
     return ports
 
 
-def plan_served_backend(cfg: dict, backend: str, *, gpu_index: int, host: str = DEFAULT_HOST) -> ServedProvision:
-    """Fragments à poser pour ``backend`` ; lève ``KeyError`` si le nom n'est pas un moteur servi."""
+def plan_served_backend(cfg: dict, backend: str, *, gpu_index: int, host: str = DEFAULT_HOST,
+                        gpu_states: list | tuple = ()) -> ServedProvision:
+    """Fragments à poser pour ``backend`` ; lève ``KeyError`` si le nom n'est pas un moteur servi.
+
+    ``gpu_states`` (inventaire) permet de caler l'admission VRAM sur la taille réelle de la carte."""
     rt = SERVED_STT[backend]
     warnings: list[str] = []
     existing_engine = declared_engine(cfg, backend)
@@ -90,7 +113,8 @@ def plan_served_backend(cfg: dict, backend: str, *, gpu_index: int, host: str = 
             port += 1
         if port != rt.port:
             warnings.append(f"port conventionnel {rt.port} déjà pris : {backend} servi sur {port}")
-        engine = {"name": backend, "script": rt.script, "gpu": int(gpu_index), "gpu_mem": rt.gpu_mem,
+        engine = {"name": backend, "script": rt.script, "gpu": int(gpu_index),
+                  "gpu_mem": admission_fraction(backend, gpu_states, gpu_index),
                   "port": port, "idle_timeout_s": DEFAULT_IDLE_TIMEOUT_S}
         if rt.health_path:
             engine["health_path"] = rt.health_path

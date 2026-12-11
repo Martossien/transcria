@@ -9,12 +9,14 @@ dans Réglages ou sur la page Modèles. Best-effort : une config absente (phase 
 """
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 from transcria.config.served_stt_provisioning import apply_to_file, pick_gpu, plan_served_backend
 from transcria.config.yaml_file import load_yaml_file
 from transcria.gpu import inventory
 from transcria.installer.console import Console
+from transcria.installer.default_stt_phase import DefaultSttPhaseError, DefaultSttPlan, apply_default_stt
 from transcria.stt.served_runtimes import SERVED_STT, routed_url
 
 
@@ -35,7 +37,8 @@ def declare_served_engine(config_path: str | Path | None, backend: str, console:
         if routed_url(cfg, backend):
             console.ok(f"Moteur {backend} déjà déclaré ({routed_url(cfg, backend)}) — inchangé.")
             return True
-        prov = plan_served_backend(cfg, backend, gpu_index=pick_gpu(inventory.snapshot()))
+        states = inventory.snapshot()
+        prov = plan_served_backend(cfg, backend, gpu_index=pick_gpu(states), gpu_states=states)
         apply_to_file(path, prov)
     except Exception as exc:  # noqa: BLE001 — best-effort : la phase a réussi, la déclaration se refait depuis l'UI
         console.warn(f"Moteur {backend} non déclaré dans {path} ({exc}) — activable depuis la page Modèles.")
@@ -45,3 +48,19 @@ def declare_served_engine(config_path: str | Path | None, backend: str, console:
     console.ok(f"Moteur {backend} déclaré dans {path.name} : port {prov.port}, carte GPU {prov.gpu}, lancé à la "
                "demande — choisissez-le dans Réglages → Backend STT ou sur la page Modèles.")
     return True
+
+
+def run_default_stt(backend: str, runtimes_dir: Path, config_path: Path, repo_root: Path, console: Console) -> int:
+    """Phase ``default-stt`` : 0 = moteur servi devenu le backend ; 3 = non posé (backend natif conservé)."""
+
+    def _runner(cmd: list[str], *, cwd: str | None = None) -> None:
+        subprocess.run(cmd, check=True, cwd=cwd)
+
+    plan = DefaultSttPlan(backend=backend, runtimes_dir=runtimes_dir, config_path=config_path, repo_root=repo_root)
+    try:
+        apply_default_stt(plan, console=console, runner=_runner)
+    except DefaultSttPhaseError as exc:
+        console.warn(f"Moteur {backend} non posé : {exc} — le backend STT actuel est conservé "
+                     f"(relancer : venv/bin/python -m transcria.installer.cli default-stt --config {config_path})")
+        return 3
+    return 0

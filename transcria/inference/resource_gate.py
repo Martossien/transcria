@@ -74,12 +74,17 @@ def _stt_loopback_backends(config: dict) -> list[str]:
     return loopback
 
 
-def _ensure_local_served_stt(config: dict, *, supervisor_factory=None) -> GateVerdict | None:
+def _ensure_local_served_stt(config: dict, *, supervisor_factory=None,
+                             reclaim: Callable[[], bool] | None = None) -> GateVerdict | None:
     """Assure EN PROCESS un moteur STT servi localement (all-in-one).
 
     Ne s'active QUE si l'URL du backend pointe loopback ET qu'un moteur homonyme est
     déclaré dans `resource_node.engines` — sinon None (comportement historique).
-    busy/error → defer (transitoire, jamais fail dur) ; ready/launched → proceed."""
+    busy/error → defer (transitoire, jamais fail dur) ; ready/launched → proceed.
+
+    `reclaim` (fourni par l'appelant qui détient l'allocateur) : sur « busy », arrête NOTRE
+    LLM d'arbitrage inactive puis retente UNE fois — même récupération qu'un backend natif.
+    Sans lui, un moteur servi attendait sans fin derrière la LLM laissée chargée (0.4.8)."""
     backends = _stt_loopback_backends(config)
     if not backends:
         return None
@@ -106,6 +111,18 @@ def _ensure_local_served_stt(config: dict, *, supervisor_factory=None) -> GateVe
                 logger.warning("[gate] ensure local du moteur '%s' impossible (%s) — defer", backend, exc)
                 return GateVerdict("defer", f"moteur servi local '{backend}' : {exc}",
                                    retry_after_s=_DEFAULT_RETRY_AFTER_S)
+            if rank == 0 and result.status == "busy" and reclaim is not None:
+                try:
+                    reclaimed = bool(reclaim())
+                except Exception:  # noqa: BLE001 — récupération best-effort, jamais bloquante
+                    reclaimed = False
+                if reclaimed:
+                    logger.info("[gate] VRAM récupérée sur la LLM d'arbitrage inactive — nouvel essai de '%s'", backend)
+                    try:
+                        result = factory(config).ensure_ready(spec)
+                    except Exception as exc:  # noqa: BLE001
+                        return GateVerdict("defer", f"moteur servi local '{backend}' : {exc}",
+                                           retry_after_s=_DEFAULT_RETRY_AFTER_S)
             if not result.ok:
                 if rank > 0:
                     logger.warning("[gate] instance secondaire '%s' de '%s' %s : %s — poursuite",
@@ -127,6 +144,7 @@ def prepare_remote_resources(
     now: float | None = None,
     client_factory: Callable[[dict], InferenceClient | None] | None = None,
     supervisor_factory=None,
+    reclaim: Callable[[], bool] | None = None,
 ) -> GateVerdict:
     now = now if now is not None else time.time()
     reqs = remote_requirements(config)
@@ -143,7 +161,7 @@ def prepare_remote_resources(
         # — sinon (ex. STT vLLM direct distant) : la résilience au niveau requête
         #   (503/retry/fallback) prend le relais → proceed historique.
         if "stt" in reqs:
-            verdict = _ensure_local_served_stt(config, supervisor_factory=supervisor_factory)
+            verdict = _ensure_local_served_stt(config, supervisor_factory=supervisor_factory, reclaim=reclaim)
             if verdict is not None:
                 return verdict
         return GateVerdict("proceed", "pas de nœud de contrôle — résilience au niveau requête")

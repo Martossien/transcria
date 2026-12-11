@@ -171,6 +171,19 @@ modèle de données peuvent évoluer sans garantie de rétrocompatibilité jusqu
 
 #### Cohere Transcribe 2.0 (moteur servi `cohere2`) et audio.cpp v0.9.8
 
+- **`cohere2` devient la transcription par défaut des installations neuves avec GPU ≥ 12 Go**
+  (mode express). L'installateur compile audio.cpp en CUDA, télécharge les poids, vérifie que le
+  serveur démarre, puis seulement bascule ; à la moindre étape en échec, le moteur natif (whisper
+  sans token, Cohere natif avec) reste en place et sert de repli. `--no-served-stt` pour s'en
+  passer. **Une installation existante n'est jamais basculée** : pour l'adopter,
+  `venv/bin/python -m transcria.installer.cli audiocpp --force` puis
+  `venv/bin/python -m transcria.installer.cli default-stt --config config.yaml`, ou la page Modèles.
+  Sans GPU et sur les petites cartes : Kroko, inchangé.
+- **Un moteur STT servi fait libérer la LLM d'arbitrage inactive** quand la VRAM manque, comme un
+  moteur natif. Jusqu'ici il attendait sans fin derrière une LLM laissée chargée.
+- **Admission VRAM des moteurs servis calée sur la taille réelle de la carte** : sur une carte de
+  12 Go, la fraction par défaut sous-estimait le besoin (moteur admis puis lancement en échec).
+
 - **Nouveau moteur STT servi `cohere2`** : Cohere Transcribe 2.0 (2B, Apache-2.0, **non gated** —
   aucun token Hugging Face) servi par audio.cpp. Mesuré sur nos 8 fenêtres de réunion réelle :
   **WER 0,377, le meilleur du banc**, ~6 s par fenêtre de 5 min, ~3,1 Gio de VRAM (témoin

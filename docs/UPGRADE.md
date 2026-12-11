@@ -222,6 +222,12 @@ Une migration de base légère (voir ci-dessous, appliquée au démarrage). Chos
   en silence ; une forme validée écrite « A / B » est signalée comme ambiguë (elle n'est jamais
   remplacée, seulement signalée) ; le rapport qualité liste les formes attendues absentes du
   SRT corrigé quand une variante avait été vue — c'est le signal « lexique pas appliqué ».
+- **Transcription par défaut des installations neuves : `cohere2`** (Cohere Transcribe 2.0 servi
+  par audio.cpp, GPU ≥ 12 Go). Votre installation garde son moteur. Pour l'adopter :
+  `venv/bin/python -m transcria.installer.cli audiocpp --force` (runtime v0.9.8, les poids sont
+  conservés) puis `venv/bin/python -m transcria.installer.cli default-stt --config config.yaml`
+  (poids, vérification du démarrage, bascule ; votre moteur actuel devient le repli), et
+  redémarrez le service.
 - **Moteurs amont remontés** : audio.cpp v0.9.3 (précompilé CPU et build CUDA ; trois
   changements marqués cassants chez l'amont sur la normalisation des options et le routage des
   requêtes serveur, re-fumés sur nos deux usages : diarisation Nemotron 3 et STT servi

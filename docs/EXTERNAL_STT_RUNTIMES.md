@@ -14,7 +14,10 @@ intégrés, **épinglés sur les commits qualifiés** par notre benchmark de ré
 | `cohere2` | [audio.cpp](https://github.com/0xShug0/audio.cpp) (0xShug0, ≥ v0.9.8) | Cohere Transcribe 2.0 2B (Apache-2.0, **non gated** ; GGUF Q8_0 ~2,4 Go) | **WER 0,377 — 1ᵉʳ du banc entier**, ~6 s/fenêtre de 5 min, ~3,1 Gio de VRAM | 8025 |
 
 Les backends natifs (whisper, cohere, voxtral, kroko, moss…) restent le repli — les
-runtimes servis sont **additifs, jamais une dépendance dure**.
+runtimes servis sont **additifs, jamais une dépendance dure**. Depuis 2026-12, `cohere2` est le
+moteur **par défaut des installations neuves avec GPU ≥ 12 Go** : `install.sh` (mode express) le
+pose par la phase `default-stt`, qui ne bascule qu'après avoir vu le serveur démarrer et garde
+le moteur natif en repli (`--no-served-stt` pour s'en passer ; cf. docs/INSTALL.md).
 
 ## Installation (une commande par runtime, opt-in)
 

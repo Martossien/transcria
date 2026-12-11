@@ -11,7 +11,7 @@ from transcria.jobs.store import JobStore
 from transcria.workflow.outcomes import OutcomeKind, PhaseOutcome
 
 
-def remote_resource_gate(config: dict, job: Job, sl) -> PhaseOutcome | None:
+def remote_resource_gate(config: dict, job: Job, sl, reclaim=None) -> PhaseOutcome | None:
     """Retourne None si on peut poursuivre ; sinon l'issue qui arrête le pipeline
     (FAILED, ou DEFERRED si l'indisponibilité est transitoire). Aucun coût en mode
     tout-local (sortie immédiate du gate). Voir docs/SERVICE_RESSOURCES_GPU.md §7.
@@ -26,7 +26,7 @@ def remote_resource_gate(config: dict, job: Job, sl) -> PhaseOutcome | None:
     except Exception:  # noqa: BLE001
         since = None
 
-    verdict = prepare_remote_resources(config, unavailable_since=since)
+    verdict = prepare_remote_resources(config, unavailable_since=since, reclaim=reclaim)
 
     # Suivi de la durée d'indisponibilité (best-effort : nécessite un contexte DB).
     try:

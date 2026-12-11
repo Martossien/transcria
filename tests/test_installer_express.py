@@ -97,13 +97,13 @@ class TestShellRendering:
         assert out.splitlines() == [
             "EXPRESS_SETUP_PG=true", "EXPRESS_OPEN_MODELS=true",
             "EXPRESS_STT_BACKEND=whisper", "EXPRESS_DIAR_BACKEND=auto",
-            "EXPRESS_LLM_CLOUD=false",
+            "EXPRESS_LLM_CLOUD=false", "EXPRESS_SERVED_STT=",
         ]
         out = render_shell(_plan(psql_available=False, has_hf_token=True))
         assert out.splitlines() == [
             "EXPRESS_SETUP_PG=false", "EXPRESS_OPEN_MODELS=false",
             "EXPRESS_STT_BACKEND=", "EXPRESS_DIAR_BACKEND=",
-            "EXPRESS_LLM_CLOUD=false",
+            "EXPRESS_LLM_CLOUD=false", "EXPRESS_SERVED_STT=",
         ]
 
 
@@ -154,6 +154,7 @@ class TestCli:
             "express", "--gpu-count", "2", "--total-vram-mb", "48000",
             "--gpu-sizes-csv", "24000,24000", "--config", str(tmp_path / "config.yaml"),
             "--service-user", "alice", "--have-sudo",
+            "--no-served-stt",  # déterministe : sinon dépend de la chaîne CUDA de la machine de test
         ])
         out = capsys.readouterr().out
         assert rc == 0
@@ -286,3 +287,42 @@ class TestPalierZeroGpuCloud:
         content = (Path(__file__).resolve().parents[1] / "install.sh").read_text(encoding="utf-8")
         bloc = content.split("SECTION 1-bis")[1].split("SECTION 2")[0]
         assert '--llm-cloud --llm-cloud-provider "$LLM_CLOUD_PROVIDER"' in bloc
+
+
+class TestMoteurServiParDefaut:
+    """cohere2 (servi par audio.cpp) : visé sur config fraîche, GPU confortable et chaîne CUDA présente.
+    ``stt_backend`` reste le backend natif sûr — la phase default-stt ne bascule qu'après vérification."""
+
+    def test_gpu_et_chaine_cuda_visent_cohere2_en_gardant_le_repli_natif(self):
+        p = _plan(can_build_cuda=True)
+        assert p.served_stt == "cohere2" and p.stt_backend == "whisper"
+        recap = "\n".join(p.recap)
+        assert "Cohere Transcribe 2.0" in recap and "repli whisper" in recap
+        assert "EXPRESS_SERVED_STT=cohere2" in render_shell(p).splitlines()
+
+    def test_avec_token_le_repli_est_le_cohere_natif(self):
+        p = _plan(can_build_cuda=True, has_hf_token=True)
+        assert p.served_stt == "cohere2" and p.stt_backend == ""
+        assert "repli Cohere natif" in "\n".join(p.recap)
+
+    def test_jamais_sans_chaine_cuda_sans_gpu_petit_gpu_ou_config_existante(self):
+        assert _plan().served_stt == ""                                        # pas de quoi compiler
+        assert _plan(can_build_cuda=True, gpu_count=0, total_vram_mb=0, gpu_sizes_csv="").served_stt == ""
+        assert _plan(can_build_cuda=True, gpu_count=1, total_vram_mb=8192, gpu_sizes_csv="8192").served_stt == ""
+        assert _plan(can_build_cuda=True, config_exists=True).served_stt == ""  # jamais sur une config d'opérateur
+        assert _plan(can_build_cuda=True, has_hf_token=True, gpu_count=0, total_vram_mb=0).served_stt == ""
+
+    def test_detection_de_la_chaine_de_compilation(self, monkeypatch):
+        from transcria.installer.express import cuda_build_toolchain_present
+
+        for var in ("CUDA_HOME", "CUDA_PATH"):
+            monkeypatch.delenv(var, raising=False)
+        tout = {"git", "cmake", "g++", "nvcc"}
+        assert cuda_build_toolchain_present(which=lambda n: n if n in tout else None, isfile=lambda p: False)
+        assert not cuda_build_toolchain_present(which=lambda n: n if n in tout - {"cmake"} else None,
+                                                isfile=lambda p: False)
+        sans_nvcc = tout - {"nvcc"}
+        assert not cuda_build_toolchain_present(which=lambda n: n if n in sans_nvcc else None, isfile=lambda p: False)
+        # nvcc hors PATH mais à l'emplacement usuel du toolkit
+        assert cuda_build_toolchain_present(which=lambda n: n if n in sans_nvcc else None,
+                                            isfile=lambda p: p == "/usr/local/cuda/bin/nvcc")

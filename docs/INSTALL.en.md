@@ -56,7 +56,16 @@ Three express-specific decisions:
   (neither root nor sudo) or non-interactive mode all keep SQLite. The verdict then comes
   from **re-probing** (`psql` + `pg_isready`), never from the package manager's exit code.
 
-- **Without an HF token on a fresh config**, the STT switches to the non-gated engine
+- **With a ≥ 12 GB GPU on a fresh config** (express mode), the default transcription engine is
+  **Cohere Transcribe 2.0** served by audio.cpp (backend `cohere2`: not gated, ~3 GB of VRAM,
+  started on demand). The installer builds audio.cpp with CUDA (several minutes; needs `git`,
+  `cmake`, a C++ compiler and `nvcc`), downloads ~2.4 GB of weights, **checks that the server
+  starts**, and only then selects it. If any step fails — or the build tools are missing —
+  nothing changes: the native engine described below stays in place and acts as its fallback.
+  `--no-served-stt` to skip; to add it later:
+  `venv/bin/python -m transcria.installer.cli default-stt --config config.yaml`. Not offered
+  without a GPU or on a small card (the CPU archive of audio.cpp has no server).
+- **Without an HF token on a fresh config**, the native STT is the non-gated engine
   picked for your hardware: **whisper** with a ≥ 12 GB GPU; **Kroko (CPU STT)** below
   12 GB (the whole GPU stays with the tier-8 LLM) and without a GPU. Diarization is
   **"auto"** in every case (default since 0.4.7): Nemotron 3 for 1 to 8 voices, non-gated,

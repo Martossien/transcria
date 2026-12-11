@@ -10,7 +10,7 @@
  },
  "cycles": 0,
  "deep_config_chains": 191,
- "deferred_internal_imports": 125,
+ "deferred_internal_imports": 126,
  "fanout": {
   "inference_service": 1,
   "inference_service.__main__": 1,
@@ -125,6 +125,7 @@
   "transcria.installer.arbitrage": 9,
   "transcria.installer.cli": 31,
   "transcria.installer.config_phase": 3,
+  "transcria.installer.default_stt_phase": 7,
   "transcria.installer.express": 4,
   "transcria.installer.llm_cloud_phase": 11,
   "transcria.installer.messages": 1,
@@ -141,7 +142,7 @@
   "transcria.installer.prerequisites": 1,
   "transcria.installer.profiles": 1,
   "transcria.installer.python_env": 2,
-  "transcria.installer.served_stt_config": 5,
+  "transcria.installer.served_stt_config": 6,
   "transcria.installer.summary_phase": 5,
   "transcria.installer.systemd_lib": 1,
   "transcria.installer.systemd_phase": 3,
@@ -179,6 +180,7 @@
   "transcria.notifications.job_facts": 5,
   "transcria.notifications.mailer": 1,
   "transcria.quality": 4,
+  "transcria.quality.lexicon_checks": 1,
   "transcria.quality.light_report": 5,
   "transcria.quality.quality_report": 7,
   "transcria.queue.allocator": 7,
@@ -264,7 +266,7 @@
   "transcria.web.routes": 9,
   "transcria.web.served_stt_views": 4,
   "transcria.web.ui_labels": 1,
-  "transcria.web.wizard_api": 34,
+  "transcria.web.wizard_api": 32,
   "transcria.workflow": 3,
   "transcria.workflow.checkpoints": 3,
   "transcria.workflow.concurrency_profile": 1,
@@ -298,5 +300,5 @@
  },
  "functions_over_150": 9,
  "init_cycles": 0,
- "routes_missing_docstring": 96
+ "routes_missing_docstring": 95
 }
