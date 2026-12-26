@@ -78,7 +78,7 @@ DOCTOR_MESSAGES: dict[str, dict[str, str]] = {
         "nd_not_configured": "non concerné (models.diarization_backend ni auto ni nemotron_diar)",
         "nd_missing": "manquant : {items}",
         "nd_missing_auto": "« auto » retombe sur pyannote (gated, plusieurs minutes de GPU) — manquant : {items}",
-        "nd_hint": "page « Modèles » (runtime précompilé 55 Mo + poids 199 Mo) ou "
+        "nd_hint": "page « Modèles » (runtime précompilé 82 Mo + poids 199 Mo) ou "
                    "`python -m transcria.installer.cli nemotron-diar` ; build CUDA : `… audiocpp` (--force après un bump)",
         "nd_ok": "prêt — {cli}, modèle {model}",
         "nd_ok_auto": "auto → Nemotron 3 de 1 à {n} voix (pyannote au-delà ou comptage exact) — {cli}, modèle {model}",
@@ -530,7 +530,7 @@ DOCTOR_MESSAGES: dict[str, dict[str, str]] = {
         "nd_not_configured": "not applicable (models.diarization_backend is neither auto nor nemotron_diar)",
         "nd_missing": "missing: {items}",
         "nd_missing_auto": "“auto” falls back to pyannote (gated, minutes of GPU) — missing: {items}",
-        "nd_hint": "Models page (prebuilt runtime 55 MB + weights 199 MB) or "
+        "nd_hint": "Models page (prebuilt runtime 82 MB + weights 199 MB) or "
                    "`python -m transcria.installer.cli nemotron-diar`; CUDA build: `… audiocpp` (--force after a bump)",
         "nd_ok": "ready — {cli}, model {model}",
         "nd_ok_auto": "auto → Nemotron 3 for 1 to {n} voices (pyannote above, or for an exact count) — {cli}, model {model}",

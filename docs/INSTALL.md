@@ -130,7 +130,7 @@ décisions propres à l'express :
   Docker) ; **Kroko (STT CPU)** sur un GPU < 12 Go — le GPU entier reste à la LLM du
   palier 8 — ainsi que **sans GPU**. La diarisation est **« auto »** dans tous les cas
   (défaut depuis 0.4.7) : Nemotron 3 de 1 à 8 voix, non gated, sur CPU dès l'upload —
-  `install.sh` pose son binaire précompilé (55 Mo) et ses poids (199 Mo) sur les profils qui
+  `install.sh` pose son binaire précompilé (82 Mo) et ses poids (199 Mo) sur les profils qui
   diarisent localement (all-in-one, scheduler ; `--no-nemotron-diar` pour s'en passer) ; pyannote n'intervient qu'au-delà de 8 voix ou pour
   un comptage exact saisi. Le STT de référence Cohere reste activable ensuite depuis
   *Administration → Modèles* avec un token. Une `config.yaml` existante n'est **jamais**
@@ -1112,7 +1112,7 @@ Ou en une fois à l'installation : `./install.sh … --with-stt-runtimes` (opt-i
 
 Le seul **`audiocpp_cli`** (diarisation Nemotron 3, sans serveur) n'exige pas ce build : la
 phase `nemotron-diar` (jouée par défaut par `install.sh`) pose le **précompilé CPU** de la même
-release sous `runtimes/audiocpp/prebuilt/` (55 Mo, sha256 vérifié, `installer.cli audiocpp
+release sous `runtimes/audiocpp/prebuilt/` (82 Mo, sha256 vérifié, `installer.cli audiocpp
 --prebuilt` pour le binaire seul) ; un build CUDA présent dans `bin/` lui est préféré.
 
 Builds **épinglés** et idempotents (`--force` pour reconstruire), binaires sous

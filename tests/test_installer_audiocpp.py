@@ -297,3 +297,32 @@ def test_le_marqueur_doit_porter_le_tag(tmp_path):
     assert not prebuilt_is_complete(home)
     (home / AUDIOCPP_PREBUILT_MARKER).write_text(AUDIOCPP_PREBUILT_TAG + "\n")
     assert prebuilt_is_complete(home)
+
+
+def test_options_de_requete_par_defaut_dans_la_config_serveur():
+    """`return_timestamps` de cohere2 passe par `default_request_options` : seule voie lue par
+    le serveur en upload multipart sur toutes les versions. Sans option, la clé est absente."""
+    from transcria.installer.audiocpp_phase import audiocpp_server_config
+
+    cfg = audiocpp_server_config(port=8025, model_id="cohere-transcribe-2", model_path="/x/c.gguf",
+                                 family="cohere_asr2", request_options={"return_timestamps": True})
+    assert cfg["models"][0]["default_request_options"] == {"return_timestamps": "True"}
+    assert "default_request_options" not in audiocpp_server_config(port=8021, model_path="/x/q")["models"][0]
+
+
+def test_emit_config_cli_request_option(capsys, monkeypatch):
+    import json as _json
+    import sys as _sys
+
+    import pytest as _pytest
+
+    from transcria.installer import audiocpp_phase
+
+    base = ["audiocpp_phase", "--emit-config", "--port", "8025", "--model-path", "/x/c.gguf", "--family", "cohere_asr2"]
+    monkeypatch.setattr(_sys, "argv", base + ["--request-option", "return_timestamps=true"])
+    assert audiocpp_phase._emit_config_main() == 0
+    assert _json.loads(capsys.readouterr().out)["models"][0]["default_request_options"] == {"return_timestamps": "true"}
+
+    monkeypatch.setattr(_sys, "argv", base + ["--request-option", "sans_valeur"])
+    with _pytest.raises(SystemExit):
+        audiocpp_phase._emit_config_main()

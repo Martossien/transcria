@@ -69,7 +69,7 @@ Three express-specific decisions:
   picked for your hardware: **whisper** with a ≥ 12 GB GPU; **Kroko (CPU STT)** below
   12 GB (the whole GPU stays with the tier-8 LLM) and without a GPU. Diarization is
   **"auto"** in every case (default since 0.4.7): Nemotron 3 for 1 to 8 voices, non-gated,
-  on CPU right at upload — `install.sh` installs its prebuilt binary (55 MB) and weights
+  on CPU right at upload — `install.sh` installs its prebuilt binary (82 MB) and weights
   (199 MB) (`--no-nemotron-diar` to skip); pyannote only steps in above 8 voices or for an
   exact count. The reference-quality **Cohere** STT stays one click away in
   *Administration → Models* once you have a token.

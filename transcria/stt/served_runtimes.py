@@ -37,6 +37,9 @@ class ServedRuntime:
     # 24 Go : sur une carte plus petite elle sous-estime le besoin (0,15 × 12 Go = 1,8 Go pour un
     # moteur de 3,1 Gio ⇒ admis puis OOM au lancement). Le plan relève la fraction en conséquence.
     vram_mb: int = 0
+    # Le moteur horodate les MOTS : le client appelle la route `/audio/transcriptions/details`
+    # du serveur audio.cpp (la route standard ne rend que le texte) et le lanceur active l'option.
+    word_timestamps: bool = False
 
 
 SERVED_STT: dict[str, ServedRuntime] = {
@@ -58,7 +61,7 @@ SERVED_STT: dict[str, ServedRuntime] = {
     "cohere2": ServedRuntime(
         name="cohere2", runtime="audiocpp", port=8025, model_id="cohere-transcribe-2",
         script="scripts/launch_stt_cohere2.sh", fallback_backend="whisper", gpu_mem=0.15,
-        vram_mb=3300,
+        vram_mb=3300, word_timestamps=True,
         label="Cohere Transcribe 2.0 (audio.cpp)"),
 }
 
@@ -71,6 +74,19 @@ RUNTIME_INSTALL_COMMAND = {
 
 def is_served_backend(name: object) -> bool:
     return isinstance(name, str) and name in SERVED_STT
+
+
+def wants_word_timestamps(cfg: dict, name: str) -> bool:
+    """Faut-il demander les mots horodatés à ce backend routé ?
+
+    `inference.stt.backends.<nom>.word_timestamps` tranche s'il est posé ; sinon la convention
+    du moteur servi (cohere2 : oui). Un backend routé inconnu d'ici (vLLM…) : non."""
+    backends = (((cfg.get("inference") or {}).get("stt") or {}).get("backends") or {})
+    spec = backends.get(name) if isinstance(backends, dict) else None
+    if isinstance(spec, dict) and "word_timestamps" in spec:
+        return bool(spec["word_timestamps"])
+    rt = SERVED_STT.get(name)
+    return bool(rt and rt.word_timestamps)
 
 
 def runtime_present(name: str, runtimes_dir: Path | None = None) -> bool:

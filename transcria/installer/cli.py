@@ -781,7 +781,7 @@ def _add_audiocpp_parser(sub: argparse._SubParsersAction) -> None:
                    help="config.yaml à compléter : déclare le moteur servi (route loopback + resource_node.engines) "
                         "sans le choisir comme backend")
     p.add_argument("--prebuilt", action="store_true",
-                   help="Poser SEULEMENT audiocpp_cli précompilé (CPU, 55 Mo, sha256 vérifié) sous "
+                   help="Poser SEULEMENT audiocpp_cli précompilé (CPU, 82 Mo, sha256 vérifié) sous "
                         "runtimes/audiocpp/prebuilt/ — aucune compilation (diarisation Nemotron 3)")
 
 

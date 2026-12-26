@@ -11,6 +11,7 @@ from transcria.config.loader import get_default_config
 from transcria.stt import registry
 from transcria.stt.base_transcriber import BaseTranscriber
 from transcria.stt.remote_transcriber import RemoteTranscriber
+from transcria.stt.served_runtimes import wants_word_timestamps
 from transcria.stt.whisper_transcriber import _effective_whisper_config  # noqa: F401 — ré-exporté (tests historiques)
 
 logger = logging.getLogger(__name__)
@@ -27,7 +28,10 @@ def create_transcriber(
 
     if _should_use_remote_stt(config, backend):
         logger.info("Transcription : backend distant '%s' (inference.stt)", backend)
-        remote = RemoteTranscriber(config, backend=backend, device=device)
+        remote = RemoteTranscriber(
+            config, backend=backend, device=device,
+            word_timestamps=wants_word_timestamps(config, backend),
+        )
         remote.backend_name = backend
         return remote
 

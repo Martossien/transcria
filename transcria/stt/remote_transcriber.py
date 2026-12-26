@@ -47,6 +47,8 @@ class RemoteTranscriber(BaseTranscriber):
         backend: moteur logique ("cohere" / "whisper") — sélectionne l'endpoint.
         device: device du fallback local uniquement.
         client: `AsrClient` injecté (tests). Sinon construit depuis la config.
+        word_timestamps: demander les mots horodatés (route enrichie d'audio.cpp) — décidé par
+            la fabrique (`served_runtimes.wants_word_timestamps`).
     """
 
     vram_mb = 0  # rien chargé localement
@@ -62,6 +64,7 @@ class RemoteTranscriber(BaseTranscriber):
         backend: str = "cohere",
         device: str | None = None,
         client: AsrClient | None = None,
+        word_timestamps: bool = False,
     ) -> None:
         self.config = config
         self.backend = backend
@@ -83,6 +86,9 @@ class RemoteTranscriber(BaseTranscriber):
         self._rr_lock = threading.Lock()
         self._rr_next = 0
         self._local: BaseTranscriber | None = None  # transcripteur local (fallback), à la demande
+        # Mots horodatés : route `/details` du serveur audio.cpp (cohere2). Coupé pour la durée
+        # de vie de l'objet si le serveur ne connaît pas la route (autre moteur de serving).
+        self._word_timestamps: bool = bool(word_timestamps)
         # Distinct du local : évite toute confusion de cache/metadata entre modes.
         served = self._client.model if self._client else self.backend
         self.model_name = f"remote:{self.backend}:{served}"
@@ -175,13 +181,32 @@ class RemoteTranscriber(BaseTranscriber):
             try:
                 logger.info("RemoteTranscriber: envoi %s à %s (model=%s)",
                             wav_path.name, client.base_url, client.model)
-                return client.transcribe(wav_path, language=language)
+                return self._request(client, wav_path, language)
             except InferenceUnavailable as exc:
                 last_exc = exc
                 if len(self._clients) > 1:
                     logger.warning("RemoteTranscriber: instance %s indisponible (%s) — essai suivant",
                                    client.base_url, exc)
         raise last_exc if last_exc is not None else InferenceUnavailable("pool ASR vide")
+
+    def _request(self, client: AsrClient, wav_path: Path, language: str) -> dict:
+        """Une requête : route enrichie si les mots sont attendus, route standard sinon.
+
+        Un serveur qui ne connaît pas la route enrichie (404/405) n'est pas en panne : on le dit
+        une fois, on ne la redemande plus, et la transcription passe par la route standard."""
+        if self._word_timestamps:
+            try:
+                return client.transcribe(wav_path, language=language, details=True)
+            except InferenceRequestError as exc:
+                if exc.status not in (404, 405):
+                    raise
+                self._word_timestamps = False
+                logger.warning(
+                    "RemoteTranscriber: %s ne sert pas la route des mots horodatés (%s) — "
+                    "transcription sans timestamps mot (backend=%s)",
+                    client.base_url, exc.status, self.backend,
+                )
+        return client.transcribe(wav_path, language=language)
 
     # ── Préparation audio ───────────────────────────────────────────────────--
 
@@ -258,7 +283,66 @@ class RemoteTranscriber(BaseTranscriber):
             return []
         end = float(payload.get("duration", 0.0)) if isinstance(payload, dict) else 0.0
         end = end or duration or 0.0
-        return [self._finalize_text({"start": 0.0, "end": round(end, 3), "text": text})]
+        item = self._finalize_text({"start": 0.0, "end": round(end, 3), "text": text})
+        # Texte réduit par l'anti-boucle : les mots ne lui correspondent plus, on ne les garde pas.
+        if isinstance(payload, dict) and "hallucination_loops" not in item:
+            words = self._payload_words(payload)
+            if words:
+                item["words"] = words
+        return [item]
+
+    @staticmethod
+    def _payload_words(payload: dict) -> list[dict]:
+        """Mots horodatés de la route enrichie d'audio.cpp → `[{word, start, end}]` en secondes.
+
+        Le serveur compte en ÉCHANTILLONS (`start_sample`/`end_sample` + `sample_rate`). Son champ
+        `confidence` vaut 0 quand le modèle n'en donne pas (cohere2) : il n'est JAMAIS recopié en
+        `probability`, sinon chaque segment serait signalé « mots de faible confiance »."""
+        raw = payload.get("words")
+        try:
+            rate = float(payload.get("sample_rate") or 0)
+        except (TypeError, ValueError):
+            return []
+        if not isinstance(raw, list) or rate <= 0:
+            return []
+        words: list[dict] = []
+        for entry in raw:
+            if not isinstance(entry, dict):
+                continue
+            token = str(entry.get("word") or "").strip()
+            try:
+                start = float(entry["start_sample"]) / rate
+                end = float(entry["end_sample"]) / rate
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not token or start < 0 or end < start:
+                continue
+            words.append({"word": token, "start": round(start, 3), "end": round(end, 3)})
+        return RemoteTranscriber._attach_isolated_punctuation(words, str(payload.get("text") or ""))
+
+    @staticmethod
+    def _attach_isolated_punctuation(words: list[dict], text: str) -> list[dict]:
+        """Rattache au mot précédent la ponctuation que le texte isole par une espace.
+
+        En français le modèle écrit « matin ? » : le « ? » est dans `text` mais n'est le mot de
+        personne dans `words` (mesuré). Un segment reconstruit depuis les mots (réalignement
+        locuteur) perdrait donc ses « ? ! : ; ». On suit le texte jeton par jeton ; si les mots
+        ne le retracent pas exactement, on ne touche à rien."""
+        index = 0
+        attached: dict[int, list[str]] = {}
+        for token in text.split():
+            if index < len(words) and token == words[index]["word"]:
+                index += 1
+            elif index > 0 and not any(ch.isalnum() for ch in token):
+                attached.setdefault(index - 1, []).append(token)
+            else:
+                return words
+        if index != len(words) or not attached:
+            return words
+        return [
+            {**word, "word": " ".join([word["word"], *attached[i]])} if i in attached else word
+            for i, word in enumerate(words)
+        ]
 
     def _finalize_text(self, item: dict) -> dict:
         """Applique l'anti-boucle (parité avec les transcripteurs locaux)."""

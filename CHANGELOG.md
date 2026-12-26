@@ -6,6 +6,28 @@ Le format suit une logique proche de Keep a Changelog. Les versions suivent le S
 la série `0.x` est une phase de **stabilisation** (l'API, le schéma de configuration et le
 modèle de données peuvent évoluer sans garantie de rétrocompatibilité jusqu'à `1.0.0`).
 
+## Prochaine version (0.4.9, non publiée — à renommer en `## [0.4.9] — date` avec la montée de `__version__`)
+
+### Ajouté
+
+- **Mots horodatés avec `cohere2`** : le moteur servi Cohere Transcribe 2.0 rend désormais
+  l'horodatage de chaque mot (résolution 10 ms). Le lanceur active l'option du modèle dans la
+  config du serveur (`STT_WORD_TIMESTAMPS=0` pour s'en passer) et TranscrIA appelle la route
+  enrichie d'audio.cpp (`/v1/audio/transcriptions/details`). Effet : le réalignement
+  locuteur/ponctuation au niveau du mot, jusqu'ici sans effet avec ce moteur, s'applique — un
+  segment à cheval sur deux tours de parole est scindé au bon mot. Cohere 2 ne donne **pas** de
+  score de confiance par mot : le contrôle qualité « mots de faible confiance » reste sans objet
+  avec lui. Réglage : `inference.stt.backends.cohere2.word_timestamps: false` pour revenir au
+  texte seul ; un serveur qui ne connaît pas la route est servi par la route standard (signalé
+  une fois dans le journal).
+
+### Modifié
+
+- **audio.cpp v0.9.9** (précompilé CPU et build CUDA, trois Dockerfiles) : pour `cohere2`,
+  horodatage moins coûteux et VRAM réduite ; diarisation Nemotron 3 à mémoire bornée. Mise à
+  jour d'une installation existante : `venv/bin/python -m transcria.installer.cli audiocpp --force`
+  (les poids sont conservés).
+
 ## [0.4.8] — 2026-12-11
 
 ### Ajouté

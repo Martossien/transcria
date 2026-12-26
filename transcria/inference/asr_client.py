@@ -89,13 +89,19 @@ class AsrClient:
             logger.warning("ASR %s : modèle '%s' absent de /models %s", self.base_url, self.model, sorted(ids))
         return True
 
-    def transcribe(self, wav_path: Path, *, language: str = "fr", prompt: str | None = None) -> dict:
+    def transcribe(
+        self, wav_path: Path, *, language: str = "fr", prompt: str | None = None, details: bool = False,
+    ) -> dict:
         """Transcrit un WAV via /audio/transcriptions. Retourne le JSON OpenAI brut.
 
         Le fichier DOIT être un WAV (ou OGG) : l'endpoint rejette le MP3 en upload
         (bug observé sur vLLM). La conversion est de la responsabilité de l'appelant.
+
+        `details=True` vise la route `/audio/transcriptions/details` du serveur audio.cpp : même
+        requête, réponse enrichie (`words` en échantillons + `sample_rate`). Elle n'existe pas
+        chez les autres moteurs de serving (404 ⇒ `InferenceRequestError`, à l'appelant de replier).
         """
-        url = f"{self.base_url}/audio/transcriptions"
+        url = f"{self.base_url}/audio/transcriptions" + ("/details" if details else "")
         last_exc: Exception | None = None
         for attempt in range(self.retries + 1):
             try:

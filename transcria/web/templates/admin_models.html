@@ -134,7 +134,7 @@
       {% trans backend=diar_reco.configured %}Cette installation détecte les locuteurs avec <strong>{{ backend }}</strong>. Depuis la 0.4.7, le réglage « auto » retient <strong>Nemotron 3</strong> de 1 à 8 voix (non gated, quelques secondes, sur CPU dès l'upload — aucune attente de carte graphique, la LLM n'est jamais interrompue) et garde pyannote au-delà de 8 voix ou pour un comptage exact saisi.{% endtrans %}
     </p>
     <ol class="mb-3">
-      <li>{% trans %}Téléchargez les deux lignes « recommandé » du tableau : le runtime audio.cpp (précompilé, 55 Mo) et les poids Nemotron 3 (199 Mo).{% endtrans %}
+      <li>{% trans %}Téléchargez les deux lignes « recommandé » du tableau : le runtime audio.cpp (précompilé, 82 Mo) et les poids Nemotron 3 (199 Mo).{% endtrans %}
         {% if diar_ready %}<span class="badge bg-success ms-1">{{ _('fait') }}</span>{% endif %}</li>
       <li>{% trans %}Activez « auto » — sans redémarrage, le backend est choisi à chaque traitement.{% endtrans %}</li>
     </ol>

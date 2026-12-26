@@ -281,3 +281,188 @@ def test_build_asr_clients_pool_depuis_config():
 
     cfg["inference"]["stt"]["backends"]["qwen3asr"]["extra_urls"] = "pas-une-liste"
     assert len(build_asr_clients_from_config(cfg, "qwen3asr")) == 1
+
+
+# ── Mots horodatés (route enrichie d'audio.cpp, backend cohere2) ─────────────
+
+
+class _DetailsClient(_FakeClient):
+    """Client à deux routes : `details_behavior` répond à la route enrichie."""
+
+    def __init__(self, behavior, details_behavior):
+        super().__init__(behavior)
+        self.details_behavior = details_behavior
+        self.routes: list[str] = []
+
+    def transcribe(self, wav_path, *, language="fr", prompt=None, details=False):
+        self.routes.append("details" if details else "plain")
+        if not details:
+            return super().transcribe(wav_path, language=language, prompt=prompt)
+        if isinstance(self.details_behavior, Exception):
+            raise self.details_behavior
+        return self.details_behavior
+
+
+def _details_payload(words, rate=16000, text="bonjour à tous."):
+    return {"text": text, "language": "fr", "words": words, "sample_rate": rate}
+
+
+def test_cohere2_demande_la_route_enrichie_et_convertit_les_echantillons():
+    words = [
+        {"word": "bonjour", "start_sample": 800, "end_sample": 8000, "confidence": 0},
+        {"word": "à", "start_sample": 8000, "end_sample": 9600, "confidence": 0},
+        {"word": "tous.", "start_sample": 9600, "end_sample": 16000, "confidence": 0},
+    ]
+    client = _DetailsClient({"text": "inutilisé"}, _details_payload(words))
+    rt = RemoteTranscriber(_cfg(), backend="cohere2", client=client, word_timestamps=True)
+
+    segs = rt.transcribe(audio_path=None, audio_array=np.zeros(32000, dtype=np.float32), sample_rate=16000)
+
+    assert client.routes == ["details"]
+    assert segs[0]["text"] == "bonjour à tous."
+    assert (segs[0]["start"], segs[0]["end"]) == (0.0, 2.0)
+    assert segs[0]["words"] == [
+        {"word": "bonjour", "start": 0.05, "end": 0.5},
+        {"word": "à", "start": 0.5, "end": 0.6},
+        {"word": "tous.", "start": 0.6, "end": 1.0},
+    ]
+    # La confiance 0 du serveur n'est jamais une probabilité : sinon tout segment serait suspect.
+    assert all("probability" not in w and "confidence" not in w for w in segs[0]["words"])
+
+
+def test_backend_route_sans_convention_garde_la_route_standard():
+    client = _DetailsClient({"text": "bonjour"}, _details_payload([]))
+    rt = RemoteTranscriber(_cfg(), backend="cohere", client=client)
+
+    rt.transcribe(audio_path=None, audio_array=np.zeros(16000, dtype=np.float32), sample_rate=16000)
+
+    assert client.routes == ["plain"]
+
+
+def test_la_fabrique_decide_des_mots_par_convention_ou_par_reglage():
+    """cohere2 : oui par convention du moteur servi ; le réglage explicite tranche ; un backend
+    routé sans convention (vLLM) : non."""
+    from transcria.stt.served_runtimes import wants_word_timestamps
+    from transcria.stt.transcriber_factory import create_transcriber
+
+    def cfg(spec):
+        return {"inference": {"mode": "hybrid", "stt": {"backends": {"cohere2": {"url": "http://x/v1", **spec},
+                                                                     "cohere": {"url": "http://y/v1"}}}}}
+
+    assert wants_word_timestamps(cfg({}), "cohere2") is True
+    assert wants_word_timestamps(cfg({"word_timestamps": False}), "cohere2") is False
+    assert wants_word_timestamps(cfg({}), "cohere") is False
+    assert wants_word_timestamps({}, "inconnu") is False
+    assert create_transcriber(cfg({}), backend="cohere2")._word_timestamps is True
+    assert create_transcriber(cfg({"word_timestamps": False}), backend="cohere2")._word_timestamps is False
+    assert create_transcriber(cfg({}), backend="cohere")._word_timestamps is False
+
+
+@pytest.mark.parametrize("status", [404, 405])
+def test_route_enrichie_inconnue_replie_une_fois_sur_la_route_standard(status):
+    client = _DetailsClient({"text": "bonjour"}, InferenceRequestError("absent", status=status, code=""))
+    rt = RemoteTranscriber(_cfg(), backend="cohere2", client=client, word_timestamps=True)
+    audio = np.zeros(16000, dtype=np.float32)
+
+    first = rt.transcribe(audio_path=None, audio_array=audio, sample_rate=16000)
+    second = rt.transcribe(audio_path=None, audio_array=audio, sample_rate=16000)
+
+    assert first[0]["text"] == "bonjour" and "words" not in first[0]
+    assert second[0]["text"] == "bonjour"
+    assert client.routes == ["details", "plain", "plain"]
+
+
+def test_route_enrichie_refusee_pour_une_autre_raison_reste_une_erreur():
+    client = _DetailsClient({"text": "bonjour"}, InferenceRequestError("audio illisible", status=400, code="bad_audio"))
+    rt = RemoteTranscriber(_cfg(), backend="cohere2", client=client, word_timestamps=True)
+
+    segs = rt.transcribe(audio_path=None, audio_array=np.zeros(16000, dtype=np.float32), sample_rate=16000)
+
+    assert segs == [{"error": "asr_remote_4xx: bad_audio"}]
+    assert client.routes == ["details"]
+
+
+@pytest.mark.parametrize("payload", [
+    {"text": "bonjour"},                                             # serveur sans l'option : pas de mots
+    {"text": "bonjour", "words": [], "sample_rate": 16000},
+    {"text": "bonjour", "words": "pas une liste", "sample_rate": 16000},
+    {"text": "bonjour", "words": [{"word": "bonjour", "start_sample": 0, "end_sample": 100}]},   # sans cadence
+    {"text": "bonjour", "words": [{"word": "bonjour", "start_sample": 0, "end_sample": 100}], "sample_rate": 0},
+    {"text": "bonjour", "words": [{"word": "bonjour", "start_sample": 0, "end_sample": 100}], "sample_rate": "x"},
+])
+def test_reponse_enrichie_sans_mots_exploitables_rend_le_texte_seul(payload):
+    client = _DetailsClient({"text": "inutilisé"}, payload)
+    rt = RemoteTranscriber(_cfg(), backend="cohere2", client=client, word_timestamps=True)
+
+    segs = rt.transcribe(audio_path=None, audio_array=np.zeros(16000, dtype=np.float32), sample_rate=16000)
+
+    assert segs[0]["text"] == "bonjour"
+    assert "words" not in segs[0]
+
+
+def test_mots_malformes_ecartes_un_par_un():
+    words = [
+        {"word": "bon", "start_sample": 0, "end_sample": 1600},
+        {"word": "", "start_sample": 1600, "end_sample": 3200},            # vide
+        {"word": "sans_fin", "start_sample": 3200},                        # borne absente
+        {"word": "inversé", "start_sample": 6400, "end_sample": 4800},     # fin avant début
+        {"word": "négatif", "start_sample": -10, "end_sample": 4800},
+        {"word": "texte", "start_sample": "x", "end_sample": 4800},        # type incorrect
+        "pas un objet",
+        {"word": "  ça  ", "start_sample": 8000, "end_sample": 9600},
+    ]
+    client = _DetailsClient({"text": "inutilisé"}, _details_payload(words, text="bon ça"))
+    rt = RemoteTranscriber(_cfg(), backend="cohere2", client=client, word_timestamps=True)
+
+    segs = rt.transcribe(audio_path=None, audio_array=np.zeros(16000, dtype=np.float32), sample_rate=16000)
+
+    assert segs[0]["words"] == [
+        {"word": "bon", "start": 0.0, "end": 0.1},
+        {"word": "ça", "start": 0.5, "end": 0.6},
+    ]
+
+
+def test_texte_reduit_par_l_anti_boucle_ne_garde_pas_les_mots():
+    looped = " ".join(["merci beaucoup"] * 40)
+    words = [{"word": "merci", "start_sample": i * 1600, "end_sample": (i + 1) * 1600} for i in range(80)]
+    client = _DetailsClient({"text": "inutilisé"}, _details_payload(words, text=looped))
+    rt = RemoteTranscriber(_cfg(), backend="cohere2", client=client, word_timestamps=True)
+
+    segs = rt.transcribe(audio_path=None, audio_array=np.zeros(16000, dtype=np.float32), sample_rate=16000)
+
+    assert segs[0].get("hallucination_loops")
+    assert "words" not in segs[0]
+
+
+def test_ponctuation_isolee_a_la_francaise_rattachee_au_mot_precedent():
+    """« matin ? » : le « ? » est dans le texte, pas dans les mots (mesuré sur le serveur réel).
+    Reconstruit depuis les mots, le segment doit le garder."""
+    words = [
+        {"word": "Fait", "start_sample": 0, "end_sample": 1600},
+        {"word": "chaud", "start_sample": 1600, "end_sample": 3200},
+        {"word": "Non,", "start_sample": 4800, "end_sample": 6400},
+        {"word": "merci", "start_sample": 6400, "end_sample": 8000},
+    ]
+    client = _DetailsClient({"text": "x"}, _details_payload(words, text="Fait chaud ? Non, merci ! »"))
+    rt = RemoteTranscriber(_cfg(), backend="cohere2", client=client, word_timestamps=True)
+
+    segs = rt.transcribe(audio_path=None, audio_array=np.zeros(16000, dtype=np.float32), sample_rate=16000)
+
+    assert [w["word"] for w in segs[0]["words"]] == ["Fait", "chaud ?", "Non,", "merci ! »"]
+    assert " ".join(w["word"] for w in segs[0]["words"]) == segs[0]["text"]
+
+
+@pytest.mark.parametrize("text", [
+    "Fait très chaud ?",      # un mot du texte absent des mots
+    "? Fait chaud",           # ponctuation avant tout mot
+    "Fait",                   # texte plus court que les mots
+    "",
+])
+def test_mots_qui_ne_retracent_pas_le_texte_laisses_tels_quels(text):
+    words = [
+        {"word": "Fait", "start_sample": 0, "end_sample": 1600},
+        {"word": "chaud", "start_sample": 1600, "end_sample": 3200},
+    ]
+    assert RemoteTranscriber._attach_isolated_punctuation(
+        [{"word": w["word"], "start": 0.0, "end": 0.1} for w in words], text,
+    ) == [{"word": "Fait", "start": 0.0, "end": 0.1}, {"word": "chaud", "start": 0.0, "end": 0.1}]

@@ -53,7 +53,7 @@ def audiocpp_cli_candidates(runtimes_dir: Path) -> tuple[Path, Path]:
 
     1. ``bin/audiocpp_cli`` : le build CUDA de la phase ``audiocpp`` (GPU, serveur STT
        inclus) ; 2. ``prebuilt/audiocpp_cli`` : l'archive CPU précompilée de l'amont
-       (``installer.cli audiocpp --prebuilt``, 55 Mo, aucune chaîne de compilation). Les
+       (``installer.cli audiocpp --prebuilt``, 82 Mo, aucune chaîne de compilation). Les
        deux vivent dans des dossiers SÉPARÉS : le précompilé embarque ses ``libggml*.so``
        (RUNPATH ``$ORIGIN``) — à côté d'un build CUDA, elles lui seraient chargées à la
        place des siennes.

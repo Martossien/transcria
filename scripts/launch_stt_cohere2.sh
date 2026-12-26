@@ -23,11 +23,14 @@
 #   STT_MODEL            chemin du GGUF (défaut : le 2B Q8_0 ; le Nano
 #                        cohere-transcribe-2.0-nano-q8_0.gguf se sert de la même façon)
 #   STT_SERVED_NAME=cohere-transcribe-2   id servi (doit matcher inference.stt.backends.cohere2.model)
+#   STT_WORD_TIMESTAMPS=1   mots horodatés (option `return_timestamps` du modèle, posée dans la
+#                        config serveur) ; 0 = texte seul. Rendus par /v1/audio/transcriptions/details.
 #
 # BON À SAVOIR
 #   - Mesuré sur RTX 3090 (2B Q8_0, audio.cpp v0.9.8) : ~3,1 Gio de VRAM, 73 s d'audio en 2 s.
 #   - STT_GPU_MEM est IGNORÉ par audiocpp_server : la fraction du manifeste ne sert qu'à l'admission.
-#   - L'endpoint standard rend le texte seul ; les tours viennent de la diarisation du pipeline.
+#   - L'endpoint standard rend le texte seul ; la route /details rend en plus les mots horodatés
+#     (10 ms, sans score de confiance). Les tours viennent de la diarisation du pipeline.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -48,6 +51,10 @@ _ALT_MODEL="${MODELS_DIR:-$REPO_ROOT/models}/Cohere-Transcribe-2-GGUF/cohere-tra
 if [[ ! -e "$STT_MODEL" && -e "$_ALT_MODEL" ]]; then STT_MODEL="$_ALT_MODEL"; fi
 STT_SERVED_NAME="${STT_SERVED_NAME:-cohere-transcribe-2}"
 STT_FAMILY="${STT_FAMILY:-cohere_asr2}"
+STT_REQUEST_OPTIONS=()
+if [[ "${STT_WORD_TIMESTAMPS:-1}" != "0" ]]; then
+    STT_REQUEST_OPTIONS=(--request-option return_timestamps=true)
+fi
 
 if [[ ! -x "$AUDIOCPP_HOME/bin/audiocpp_server" ]]; then
     echo "[$STT_LABEL] ERREUR : $AUDIOCPP_HOME/bin/audiocpp_server absent." >&2
@@ -65,7 +72,7 @@ mkdir -p "$AUDIOCPP_HOME/etc"
 if ! "$REPO_ROOT/venv/bin/python" -m transcria.installer.audiocpp_phase \
     --emit-config --port "$STT_PORT" --host "$STT_HOST" \
     --model-id "$STT_SERVED_NAME" --model-path "$STT_MODEL" \
-    --family "$STT_FAMILY" > "$CFG_JSON"; then
+    --family "$STT_FAMILY" "${STT_REQUEST_OPTIONS[@]}" > "$CFG_JSON"; then
     echo "[$STT_LABEL] ERREUR : émission de la config serveur échouée (venv/import ?)." >&2
     rm -f "$CFG_JSON"
     exit 1

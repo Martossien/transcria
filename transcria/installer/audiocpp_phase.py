@@ -25,7 +25,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-# Commit épinglé = tag v0.9.8 (2026-12-08 ; précédent : v0.9.3 du 2026-10-26). Monter de version = nouveau SHA, rebuild
+# Commit épinglé = tag v0.9.9 (2026-12-21 ; précédents : v0.9.8 du 2026-12-08, v0.9.3 du 2026-10-26).
+# Monter de version = nouveau SHA, rebuild
 # `--force`, puis un test de fumée RÉEL (lancer le moteur, transcrire un fichier) — la
 # requalification sur le banc n'est plus exigée à chaque bump : elle n'a jamais rien
 # attrapé que le test de fumée n'attrape pas. Apports utiles depuis le dernier bump :
@@ -41,15 +42,15 @@ from typing import Protocol
 # fourni directement : les installs antérieures restent servables (le lanceur
 # préfère le GGUF s'il existe, sinon retombe sur le répertoire HF).
 AUDIOCPP_REPO = "https://github.com/0xShug0/audio.cpp"
-AUDIOCPP_PINNED_COMMIT = "423d43fc58b0ba993bbf23348b1bf2176c6f9c26"
+AUDIOCPP_PINNED_COMMIT = "488cdc6f4b2e16ce01f000c5d93e717e70c0ff76"
 # Archive PRÉCOMPILÉE de la même release (tag du commit épinglé) : `audiocpp_cli` CPU
-# « portable » (libggml par génération de processeur, RUNPATH $ORIGIN), 55 Mo, aucune
+# « portable » (libggml par génération de processeur, RUNPATH $ORIGIN), 82 Mo, aucune
 # chaîne de compilation. C'est la voie par défaut de la diarisation Nemotron 3 (0.4.7) :
 # vérifié sur la machine de dev = 31 tours IDENTIQUES au build CUDA local, 73 s d'audio
 # en 2 s. Monter de version = nouveau tag + nouveau sha256 (toujours vérifié avant
 # extraction — binaire tiers). L'archive CUDA de l'amont ne contient que le serveur.
-AUDIOCPP_PREBUILT_TAG = "v0.9.8"
-AUDIOCPP_PREBUILT_SHA256 = "40e5535ba091ddb4f9e7daaa9ea46eea95d7c6b05b1f70634e34770d080a0bca"
+AUDIOCPP_PREBUILT_TAG = "v0.9.9"
+AUDIOCPP_PREBUILT_SHA256 = "a5bd44b4b24f59fd2ad04f9ae9910c53ed6212cfda90ccdf045bad4fc2ad388f"
 AUDIOCPP_PREBUILT_MARKER = "PREBUILT"
 # Modèle recommandé (Apache-2.0) — id du paquet dans LEUR model_manager_v2 (spec v1).
 AUDIOCPP_DEFAULT_MODEL_PACKAGE = "qwen3_asr_1_7b_q8_0"
@@ -171,7 +172,7 @@ def install_prebuilt_audiocpp(
         raise AudiocppPhaseError("refus : archive précompilée sans sha256 à vérifier")
 
     url = prebuilt_asset_url(tag)
-    console.info(f"Téléchargement de {prebuilt_asset_name(tag)} (~55 Mo)…")
+    console.info(f"Téléchargement de {prebuilt_asset_name(tag)} (~82 Mo)…")
     with tempfile.TemporaryDirectory() as tmp:
         archive = Path(tmp) / prebuilt_asset_name(tag)
         try:
@@ -225,6 +226,7 @@ def audiocpp_server_config(
     model_id: str = "qwen3-asr-1.7b",
     model_path: str | Path = "",
     family: str = "qwen3_asr",
+    request_options: dict[str, str] | None = None,
 ) -> dict:
     """Config JSON du serveur audio.cpp — helper PUR et testable (le lanceur bash
     l'appelle via `python -m transcria.installer.audiocpp_phase --emit-config`).
@@ -233,19 +235,27 @@ def audiocpp_server_config(
     donc le seul GPU visible du serveur est toujours 0. `family` sélectionne le
     loader audio.cpp (underscore obligatoire — « qwen3-asr » est rejeté) :
     `qwen3_asr` par défaut, `nemotron_asr` pour servir Nemotron via audio.cpp
-    (~2 s / 5 min au benchmark, le plus rapide du banc)."""
+    (~2 s / 5 min au benchmark, le plus rapide du banc).
+
+    `request_options` devient `default_request_options` du modèle : options appliquées à CHAQUE
+    requête. C'est la seule voie qui marche sur toutes les versions pour une option de modèle en
+    upload multipart (avant v0.9.9 le champ `options` du formulaire est ignoré hors streaming) —
+    utilisé pour `return_timestamps` de `cohere_asr2` (mots horodatés)."""
+    model: dict = {
+        "id": str(model_id),
+        "family": str(family),
+        "path": str(model_path),
+        "task": "asr",
+        "mode": "offline",
+    }
+    if request_options:
+        model["default_request_options"] = {str(k): str(v) for k, v in request_options.items()}
     return {
         "host": host,
         "port": int(port),
         "backend": "cuda",
         "device": int(device),
-        "models": [{
-            "id": str(model_id),
-            "family": str(family),
-            "path": str(model_path),
-            "task": "asr",
-            "mode": "offline",
-        }],
+        "models": [model],
     }
 
 
@@ -364,10 +374,18 @@ def _emit_config_main() -> int:
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--family", default="qwen3_asr",
                         help="loader audio.cpp (qwen3_asr, nemotron_asr, …)")
+    parser.add_argument("--request-option", action="append", default=[], metavar="CLE=VALEUR",
+                        help="option de modèle appliquée à chaque requête (répétable)")
     args = parser.parse_args()
+    options: dict[str, str] = {}
+    for item in args.request_option:
+        key, sep, value = item.partition("=")
+        if not sep or not key.strip():
+            parser.error(f"--request-option attend CLE=VALEUR (reçu : {item!r})")
+        options[key.strip()] = value.strip()
     print(json.dumps(audiocpp_server_config(
         port=args.port, model_id=args.model_id, model_path=args.model_path, host=args.host,
-        family=args.family,
+        family=args.family, request_options=options,
     ), indent=2))
     return 0
 

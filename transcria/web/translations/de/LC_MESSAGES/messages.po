@@ -4575,8 +4575,8 @@ msgid "Cette installation détecte les locuteurs avec <strong>%(backend)s</stron
 msgstr "Diese Installation erkennt Sprecher mit <strong>%(backend)s</strong>. Seit 0.4.7 wählt die Einstellung „auto“ <strong>Nemotron 3</strong> für 1 bis 8 Stimmen (nicht gated, wenige Sekunden, auf der CPU direkt beim Hochladen — kein Warten auf eine Grafikkarte, das LLM wird nie unterbrochen) und behält pyannote über 8 Stimmen oder bei einer eingegebenen exakten Anzahl."
 
 #: transcria/web/templates/admin_models.html:137
-msgid "Téléchargez les deux lignes « recommandé » du tableau : le runtime audio.cpp (précompilé, 55 Mo) et les poids Nemotron 3 (199 Mo)."
-msgstr "Laden Sie die beiden Zeilen „empfohlen“ der Tabelle herunter: die audio.cpp-Laufzeit (vorkompiliert, 55 MB) und die Nemotron-3-Gewichte (199 MB)."
+msgid "Téléchargez les deux lignes « recommandé » du tableau : le runtime audio.cpp (précompilé, 82 Mo) et les poids Nemotron 3 (199 Mo)."
+msgstr "Laden Sie die beiden Zeilen „empfohlen“ der Tabelle herunter: die audio.cpp-Laufzeit (vorkompiliert, 82 MB) und die Nemotron-3-Gewichte (199 MB)."
 
 #: transcria/web/templates/admin_models.html:138
 msgid "fait"

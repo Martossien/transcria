@@ -147,7 +147,7 @@ tête des scripts de lancement).
   0,402), ~6 s par fenêtre de 5 min, ~3,1 Gio de VRAM ; le Nano (450M, ~1,2 Gio) fait 0,417 en
   ~3,5 s. **Dans le pipeline (découpage par tours de parole) : 0,443** — entre Whisper (0,437) et
   le Cohere natif (0,460), en 46 s par fenêtre contre ~110 s : l'avance vient du contexte long,
-  que les tours courts lui retirent. Sans `language`, la langue est détectée. L'endpoint standard rend le texte seul.
+  que les tours courts lui retirent. Sans `language`, la langue est détectée. L'endpoint standard rend le texte seul ; **les mots horodatés** (10 ms, sans score de confiance) viennent de la route enrichie `/v1/audio/transcriptions/details`, que TranscrIA appelle pour ce moteur : le lanceur pose `return_timestamps` dans `default_request_options` de la config serveur (seule voie lue en upload multipart avant la v0.9.9 ; `STT_WORD_TIMESTAMPS=0` la retire), et `inference.stt.backends.cohere2.word_timestamps: false` fait revenir le client à la route standard. Le serveur compte en échantillons (`start_sample`, `sample_rate`) ; son champ `confidence` vaut 0 faute de score et n'est jamais repris comme probabilité.
 - **Spec de modèle (audio.cpp ≥ `edbdf586`)** : le serveur résout un « model spec » par
   famille. Le binaire est donc compilé avec `AUDIOCPP_DEPLOYMENT_BUILD=ON` (specs `.json`
   embarqués) pour rester auto-suffisant une fois copié hors de `src/` (installeur **et** les
