@@ -868,13 +868,14 @@ Le cache `speakers/diarization_checkpoint.json` inclut le modèle, l'empreinte a
 les contraintes locuteurs et les `pipeline_params` effectifs. Changer
 `diarization.num_speakers`, `min_speakers`/`max_speakers` ou un seuil VBx invalide
 donc le cache au lieu de réutiliser des tours produits avec une autre configuration.
+Depuis décembre 2026 ces valeurs ne sont **plus imposées à pyannote** : hors de la fourchette, il rebasculait sur un regroupement de secours qui dégradait l'attribution (mesure sur 21 enregistrements, `docs/DIARISATION_ETUDE_2026_12.md` § 6).
 
 Calibration pyannote 2026-06 sur fenêtres de réunion dense : le réglage de chunking
 validé côté transcription est `workflow.pyannote_chunking.max_chunk_s=45` avec
 `cohere.chunk_length_s=30`. Les seuils VBx `clustering.threshold=0.50/0.55/0.65`
-n'ont pas amélioré le comptage en mode nombre inconnu ; `diarization.num_speakers`
-reste le seul levier mesuré qui force un comptage parfait quand l'information est
-connue.
+n'ont pas amélioré le comptage en mode nombre inconnu. Imposer `diarization.num_speakers`
+forçait le comptage mais dégrade l'attribution sur les réunions longues (mesure de
+décembre 2026) : pyannote détermine désormais seul le nombre de voix.
 
 **`nemotron_diarizer.py` — `NemotronDiarizer(BaseDiarizer)`** (0.4.6)
 

@@ -184,11 +184,11 @@ class DiarizerService(BaseDiarizer):
         (`available=False` + `message`/`error`).
 
         Args:
-            speaker_params: contrainte de locuteurs **par appel** (`num_speakers`/
+            speaker_params: indication de locuteurs **par appel** (`num_speakers`/
                 `min_speakers`/`max_speakers`), p. ex. la fourchette saisie par
-                l'utilisateur transmise par le nœud distant. Prioritaire sur la config
-                statique du moteur, re-validée ici (défense au bord réseau). `None` →
-                on retombe sur la config `diarization` du moteur.
+                l'utilisateur transmise par le nœud distant. Journalisée, JAMAIS imposée
+                à pyannote (cf. commentaire à l'appel) : elle sert au choix du backend
+                (`apply_speaker_hint`) et à la clé du checkpoint, inchangée.
         """
         if not self.available:
             logger.warning("pyannote non disponible")
@@ -246,12 +246,13 @@ class DiarizerService(BaseDiarizer):
                 pipeline.to(torch.device(self.device))
                 logger.info("pyannote chargé sur %s en %.1fs", self.device, time.monotonic() - move_t0)
 
-            # Contrainte par appel (hint distant) prioritaire sur la config statique.
+            # L'indication de locuteurs (config ou hint par job) n'est PAS imposée à pyannote : hors de
+            # la fourchette, il rebascule sur un regroupement de secours (KMeans) qui découpe les voix
+            # déjà trouvées — mesuré sur 21 enregistrements, docs/DIARISATION_ETUDE_2026_12.md § 6.
             source = speaker_params if speaker_params is not None else self.config.get("diarization", {})
-            diar_kwargs = self._normalize_speaker_params(source)
-            if diar_kwargs:
-                origin = "par appel" if speaker_params is not None else "config"
-                logger.info("Diarization: paramètres speakers (%s) = %s", origin, diar_kwargs)
+            requested = self._normalize_speaker_params(source)
+            if requested:
+                logger.info("Diarization: indication de locuteurs %s non imposée à pyannote (nombre trouvé par le modèle)", requested)
 
             inference_t0 = time.monotonic()
             size_mb = audio_path.stat().st_size / (1024 * 1024) if audio_path.exists() else 0.0
@@ -264,7 +265,7 @@ class DiarizerService(BaseDiarizer):
                 "oui" if progress_hook else "non",
                 "oui" if self._preload_audio_enabled() else "non",
             )
-            diarization = self._run_pipeline(pipeline, audio_path, progress_hook, diar_kwargs)
+            diarization = self._run_pipeline(pipeline, audio_path, progress_hook)
             logger.info("Pyannote: inférence terminée en %.1fs", time.monotonic() - inference_t0)
 
             parse_t0 = time.monotonic()
@@ -355,8 +356,8 @@ class DiarizerService(BaseDiarizer):
             except Exception as exc:  # noqa: BLE001 — compatibilité versions pyannote
                 logger.warning("Pyannote: impossible d'appliquer %s=%d: %s", attr_name, batch_size, exc)
 
-    def _run_pipeline(self, pipeline, audio_path: Path, progress_hook, diar_kwargs: dict[str, int]):
-        call_kwargs = dict(diar_kwargs)
+    def _run_pipeline(self, pipeline, audio_path: Path, progress_hook):
+        call_kwargs: dict = {}
         if progress_hook is not None:
             call_kwargs["hook"] = progress_hook
         if self._preload_audio_enabled():

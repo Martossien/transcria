@@ -7476,8 +7476,8 @@ msgid "locuteurs"
 msgstr "locuteurs"
 
 #: transcria/web/templates/wizard/_step_summary.html:61
-msgid "Laissez vide si inconnu. Cadre la diarisation et accélère pyannote. Si min = max, le nombre exact est utilisé (meilleur résultat). Au-delà de 4, pyannote est utilisé automatiquement."
-msgstr "Laissez vide si inconnu. Cadre la diarisation et accélère pyannote. Si min = max, le nombre exact est utilisé (meilleur résultat). Au-delà de 4, pyannote est utilisé automatiquement."
+msgid "Laissez vide si inconnu. Sert à choisir le moteur de diarisation (pyannote au-delà de 8 locuteurs). Le nombre de voix reste déterminé par le modèle : l'imposer dégradait le résultat."
+msgstr "Laissez vide si inconnu. Sert à choisir le moteur de diarisation (pyannote au-delà de 8 locuteurs). Le nombre de voix reste déterminé par le modèle : l'imposer dégradait le résultat."
 
 #: transcria/web/templates/wizard/_step_summary.html:65
 msgid "Invitation de la réunion"

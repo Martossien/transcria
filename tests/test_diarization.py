@@ -683,7 +683,8 @@ def _install_fake_pyannote(monkeypatch, seen: dict):
 
 
 class TestDiarizeAudioSpeakerParams:
-    """diarize_audio honore une contrainte de locuteurs par appel (hint distant)."""
+    """L'indication de locuteurs n'est jamais imposée à pyannote : hors fourchette, il rebascule sur un
+    regroupement de secours qui dégrade (docs/DIARISATION_ETUDE_2026_12.md § 6)."""
 
     def _service(self, tmp_path, monkeypatch, static_diar):
         cfg = _default_cfg(tmp_path)
@@ -695,29 +696,27 @@ class TestDiarizeAudioSpeakerParams:
         audio_path.write_bytes(b"fake audio")
         return DiarizerService(cfg, device="cpu"), audio_path
 
-    def test_per_call_override_takes_precedence_over_static_config(self, tmp_path, monkeypatch):
-        seen: dict = {}
+    @pytest.mark.parametrize("static, per_call", [
+        ({"num_speakers": 3}, None),
+        ({"min_speakers": 2, "max_speakers": 20}, None),
+        ({"num_speakers": 2}, {"min_speakers": 4, "max_speakers": 6}),
+        ({}, {"num_speakers": 5}),
+        ({}, {"num_speakers": 0, "min_speakers": "x"}),
+    ])
+    def test_speaker_indication_never_reaches_the_pipeline(self, tmp_path, monkeypatch, static, per_call):
+        seen: dict = {"sentinelle": True}
         _install_fake_pyannote(monkeypatch, seen)
-        svc, audio_path = self._service(tmp_path, monkeypatch, {"num_speakers": 2})
-        svc.diarize_audio(audio_path, speaker_params={"min_speakers": 4, "max_speakers": 6})
-        assert "num_speakers" not in seen          # statique ignoré
-        assert seen.get("min_speakers") == 4
-        assert seen.get("max_speakers") == 6
+        svc, audio_path = self._service(tmp_path, monkeypatch, static)
+        result = svc.diarize_audio(audio_path, speaker_params=per_call)
+        assert result["available"] is True
+        assert "sentinelle" not in seen            # le pipeline a bien été appelé
+        assert not {"num_speakers", "min_speakers", "max_speakers"} & set(seen)
 
-    def test_falls_back_to_static_config_without_override(self, tmp_path, monkeypatch):
-        seen: dict = {}
-        _install_fake_pyannote(monkeypatch, seen)
-        svc, audio_path = self._service(tmp_path, monkeypatch, {"num_speakers": 3})
-        svc.diarize_audio(audio_path)
-        assert seen.get("num_speakers") == 3
-
-    def test_override_revalidated_at_boundary(self, tmp_path, monkeypatch):
-        seen: dict = {}
-        _install_fake_pyannote(monkeypatch, seen)
-        svc, audio_path = self._service(tmp_path, monkeypatch, {})
-        # valeurs invalides (réseau) → ignorées, pas d'injection au pipeline
-        svc.diarize_audio(audio_path, speaker_params={"num_speakers": 0, "min_speakers": "x"})
-        assert "num_speakers" not in seen and "min_speakers" not in seen
+    def test_checkpoint_key_still_carries_the_indication(self, tmp_path):
+        """La clé du checkpoint ne change pas : les diarisations déjà faites restent réutilisées."""
+        cfg = _default_cfg(tmp_path)
+        cfg["diarization"] = {"min_speakers": 3, "max_speakers": 7}
+        assert DiarizerService(cfg, device="cpu")._effective_speaker_params() == {"min_speakers": 3, "max_speakers": 7}
 
 
 class TestClipsSansTorchcodec:

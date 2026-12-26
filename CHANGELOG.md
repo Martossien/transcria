@@ -28,6 +28,16 @@ modèle de données peuvent évoluer sans garantie de rétrocompatibilité jusqu
   jour d'une installation existante : `venv/bin/python -m transcria.installer.cli audiocpp --force`
   (les poids sont conservés).
 
+### Corrigé — diarisation
+
+- **Le nombre de locuteurs saisi ne dégrade plus la diarisation pyannote.** Quand la fourchette
+  (ou le nombre exact) saisie à l'étape Résumé ne correspondait pas au nombre de voix trouvé,
+  pyannote rebasculait sur un regroupement de secours qui découpait les voix déjà trouvées.
+  Mesuré sur 21 enregistrements : jusqu'à 35 points de temps de parole mal attribué en plus,
+  même avec le nombre exact. L'indication n'est plus imposée à pyannote ; elle sert toujours
+  à choisir le moteur (Nemotron 3 jusqu'à 8 voix, pyannote au-delà). Les diarisations déjà
+  faites ne sont pas recalculées. Étude complète : `docs/DIARISATION_ETUDE_2026_12.md`.
+
 ### Sécurité
 
 - **XSS stocké dans les types de réunion personnalisés** (signalé par Ugur Celik, uc.surf — merci).

@@ -1034,12 +1034,12 @@ n'ont pas changé.
 | `segmentation_batch_size` | int \| null | `null` | Taille des lots de segmentation pyannote. `null` conserve la valeur du pipeline HF ; la segmentation n'est généralement pas le goulet observé. |
 | `progress_log_enabled` | bool | `true` | Active le hook de progression pyannote et les logs de sous-étapes longues |
 | `progress_log_interval_s` | float | `30.0` | Intervalle minimal entre deux logs d'avancement d'une même étape pyannote |
-| `min_speakers` | int \| null | `2` | Nombre minimal de locuteurs transmis à pyannote si `num_speakers` est absent |
-| `max_speakers` | int \| null | `20` | Nombre maximal de locuteurs transmis à pyannote si `num_speakers` est absent |
-| `num_speakers` | int \| null | `null` | Nombre exact de locuteurs, prioritaire sur `min_speakers`/`max_speakers` |
+| `min_speakers` | int \| null | `2` | Indication du nombre minimal de locuteurs (choix du backend, clé du checkpoint) — non imposée à pyannote |
+| `max_speakers` | int \| null | `20` | Indication du nombre maximal de locuteurs (choix du backend, clé du checkpoint) — non imposée à pyannote |
+| `num_speakers` | int \| null | `null` | Indication du nombre exact de locuteurs (en `auto` : choisit pyannote) — non imposée à pyannote |
 | `device` | string | `"cuda:0"` | GPU de chargement pyannote. **`"auto"`/`"cuda"`** → carte la **plus libre** ≥ VRAM requise (`gpu.pyannote_vram_mb`, défaut 3000), résolue au chargement (contourne le GPU du LLM/STT en multi-GPU) ; un index explicite (`cuda:2`) est respecté ; repli CPU si rien d'éligible. **Recommandé `auto` en multi-GPU / nœud de ressources** (sinon `cuda:0` peut tomber sur le GPU du LLM d'arbitrage → OOM). |
 
-**Override par job (fourchette UI) :** ces valeurs globales peuvent être surchargées par job. L'étape Résumé du wizard propose un champ optionnel min/max locuteurs, stocké dans `jobs.extra_data_json["speaker_hint"]`. À la diarisation, `diarizer_factory.apply_speaker_hint()` écrit `min_speakers`/`max_speakers` (et `num_speakers` si min == max) depuis ce hint, et bascule `models.diarization_backend` de `sortformer` (resp. `nemotron_diar`) vers `pyannote` si la borne haute saisie dépasse 4 (resp. 8). En `auto`, c'est la fourchette qui décide : max ≤ 8 → Nemotron 3, au-delà ou comptage exact (min = max) → pyannote. Le hint ne s'applique qu'au job concerné ; la config globale reste inchangée.
+**Override par job (fourchette UI) :** ces valeurs globales peuvent être surchargées par job. L'étape Résumé du wizard propose un champ optionnel min/max locuteurs, stocké dans `jobs.extra_data_json["speaker_hint"]`. À la diarisation, `diarizer_factory.apply_speaker_hint()` écrit `min_speakers`/`max_speakers` (et `num_speakers` si min == max) depuis ce hint, et bascule `models.diarization_backend` de `sortformer` (resp. `nemotron_diar`) vers `pyannote` si la borne haute saisie dépasse 4 (resp. 8). En `auto`, c'est la fourchette qui décide : max ≤ 8 → Nemotron 3, au-delà ou comptage exact (min = max) → pyannote. Le hint ne s'applique qu'au job concerné ; la config globale reste inchangée. Depuis décembre 2026 ces valeurs ne sont **plus imposées à pyannote** : hors de la fourchette, il rebasculait sur un regroupement de secours qui dégradait l'attribution (mesure sur 21 enregistrements, `docs/DIARISATION_ETUDE_2026_12.md` § 6).
 
 **Performance pyannote :** sur les longues réunions, le coût principal observé est `embeddings`, pas `segmentation`. `preload_audio=true` réduit les recoupes/décodages audio répétés. `prepare_pcm_audio=true` ajoute un cache WAV 16 kHz mono uniquement pour pyannote ; il conserve la timeline et refuse le fichier préparé si la durée ne correspond pas. `embedding_batch_size` réduit le nombre de lots pyannote, mais une valeur trop haute peut augmenter la VRAM et provoquer un OOM ; valider `96` ou `128` par bench avant d'en faire un réglage de production.
 
@@ -1058,9 +1058,10 @@ bench de référence n'a pas validé le réglage sur le corpus cible.
 
 Résultat de calibration 2026-06 : sur les fenêtres de référence d'une réunion dense,
 `clustering.threshold=0.50/0.55/0.65` n'a pas changé le comptage locuteurs ni le
-texte par rapport au mode pyannote automatique. Le nombre exact via
-`diarization.num_speakers` reste le seul réglage mesuré qui corrige totalement le
-comptage sur ce corpus.
+texte par rapport au mode pyannote automatique. Imposer le nombre exact corrigeait le
+**comptage** sur ces fenêtres courtes, mais la mesure de décembre 2026 montre qu'il
+dégrade l'**attribution** sur les réunions longues : il n'est plus imposé à pyannote
+(`docs/DIARISATION_ETUDE_2026_12.md` § 6).
 
 #### `workflow.execution`
 
