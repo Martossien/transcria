@@ -115,6 +115,14 @@ JS ; l'injection de STYLE est un risque bien moindre que celle de script).
 - **Traversée de chemin** : les fichiers de job sont adressés par UUID + chemin
   relatif contrôlé ; l'autorisation d'accès est vérifiée par propriétaire/groupe sur
   chaque route de téléchargement.
+- **Télémétrie des bibliothèques tierces** : `pyannote.audio` embarque une télémétrie
+  activée par défaut qui transmet à son éditeur, à chaque diarisation, la durée du
+  fichier et le nombre de locuteurs demandé (aucun audio, aucun texte). TranscrIA la
+  **coupe** à l'import du paquet (`PYANNOTE_METRICS_ENABLED=false`, posé avant tout
+  chargement de pyannote et hérité par les sous-process) ; un exploitant qui la souhaite
+  la réactive en posant la variable à `true` dans l'environnement du service. Garde :
+  `tests/test_pyannote_telemetry.py` (vérifie l'absence d'envoi sur la bibliothèque
+  installée).
 
 ## 5. Déploiement recommandé
 

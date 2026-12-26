@@ -30,6 +30,12 @@ modèle de données peuvent évoluer sans garantie de rétrocompatibilité jusqu
 
 ### Corrigé
 
+- **Télémétrie de pyannote coupée.** La bibliothèque `pyannote.audio` transmettait à son éditeur,
+  à chaque diarisation, la durée du fichier et le nombre de locuteurs demandé (ni audio ni texte) —
+  activé par défaut, à l'insu de l'exploitant. TranscrIA pose désormais
+  `PYANNOTE_METRICS_ENABLED=false` avant tout chargement ; la variable à `true` la réactive.
+  Concerne toutes les versions antérieures utilisant pyannote : sans mise à jour, poser la
+  variable dans `.env`.
 - **Installation neuve : torch borné sous 2.16** (installateur, `requirements.txt`, Dockerfile de
   base). torch 2.16 retire `torch.jit.script`, que NeMo 2.7.3 appelle à l'import : les backends
   Sortformer et Parakeet ne se chargeaient plus sur une installation faite après sa sortie.
