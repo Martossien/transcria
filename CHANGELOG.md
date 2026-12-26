@@ -28,6 +28,14 @@ modèle de données peuvent évoluer sans garantie de rétrocompatibilité jusqu
   jour d'une installation existante : `venv/bin/python -m transcria.installer.cli audiocpp --force`
   (les poids sont conservés).
 
+### Corrigé
+
+- **Installation neuve : torch borné sous 2.16** (installateur, `requirements.txt`, Dockerfile de
+  base). torch 2.16 retire `torch.jit.script`, que NeMo 2.7.3 appelle à l'import : les backends
+  Sortformer et Parakeet ne se chargeaient plus sur une installation faite après sa sortie.
+- **authlib borné sous 1.10** : le flux OIDC n'est plus prouvé au-delà (le fournisseur factice
+  des tests casse sous 1.10).
+
 ## [0.4.8] — 2026-12-11
 
 ### Ajouté

@@ -23,6 +23,12 @@ from typing import Any, Protocol
 from transcria.installer.messages import t
 from transcria.installer.torch_env import build_install_plan
 
+# Borne HAUTE de torch, la même que requirements.txt et Dockerfile (garde de test) : torch 2.16
+# retire `torch.jit.script`, que nemo-toolkit 2.7.3 (Sortformer, Parakeet) appelle à l'import.
+# torch étant installé ICI, avant requirements.txt et depuis l'index CUDA, la borne doit y être
+# aussi — sinon pip poserait la dernière version puis la remplacerait par une roue PyPI.
+TORCH_REQUIREMENT = "torch<2.16"
+
 Runner = Callable[..., Any]
 
 
@@ -132,12 +138,12 @@ def apply_python_env(
         # torchcodec installé ICI, depuis le même index que torch : c'est le décodeur audio
         # de pyannote.audio 4.x, couplé à l'ABI/CUDA de torch. Le laisser arriver en transitif
         # via PyPI tirerait un wheel bâti pour un autre torch → AudioDecoder cassé.
-        _run(runner, [str(venv_python), "-m", "pip", "install", "torch", "torchvision", "torchaudio", "torchcodec", "--quiet"])
+        _run(runner, [str(venv_python), "-m", "pip", "install", TORCH_REQUIREMENT, "torchvision", "torchaudio", "torchcodec", "--quiet"])
         console.ok(t("pe_torch_installed"))
     elif torch_plan.action == "install-cuda":
         console.info(t("pe_torch_cuda_start", tag=torch_plan.cuda_tag))
         _run(runner, [
-            str(venv_python), "-m", "pip", "install", "torch", "torchvision", "torchaudio", "torchcodec",
+            str(venv_python), "-m", "pip", "install", TORCH_REQUIREMENT, "torchvision", "torchaudio", "torchcodec",
             "--index-url", f"https://download.pytorch.org/whl/{torch_plan.cuda_tag}", "--quiet",
         ])
         if torch_plan.cuda_tag == "cu130":

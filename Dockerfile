@@ -37,7 +37,7 @@ COPY requirements.txt .
 # torchcodec (décodeur audio de pyannote.audio 4.x) est installé ICI, depuis le même index
 # que torch : transitif via PyPI, il tirerait un wheel bâti pour un autre torch/CUDA →
 # AudioDecoder indisponible, diarisation cassée. Le runtime fournit aussi ffmpeg (libav*).
-RUN pip install --index-url "${TORCH_INDEX_URL}" torch torchaudio torchcodec \
+RUN pip install --index-url "${TORCH_INDEX_URL}" "torch<2.16" torchaudio torchcodec \
     && pip install -r requirements.txt
 
 # ── Étage runtime : venv + code, sans toolchain de build ────────────────────

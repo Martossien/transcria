@@ -1,7 +1,7 @@
 flask>=3.0,<4.0
 flask-login>=0.6,<1.0
 # Chantier identité (docs/GESTION_IDENTITE.md) : client OIDC (lot 1).
-authlib>=1.9.1,<2.0             # ≥ 1.9.1 : PYSEC-2026-4355…4359 (nonce de l'ID token lu dans le jeton non vérifié, scope, import de clé) — connecteur OIDC
+authlib>=1.9.1,<1.10            # < 1.10 : non validé — le fournisseur OIDC factice des tests (oidc-provider-mock) casse sous authlib 1.10 (`FlaskOAuth2Request.redirect_uri`), le flux n'est donc plus prouvé au-delà.  ≥ 1.9.1 : PYSEC-2026-4355…4359 (nonce de l'ID token lu dans le jeton non vérifié, scope, import de clé) — connecteur OIDC
 joserfc>=1.7.6,<2.0             # ≥ 1.7.6 : CVE-2026-119283/119284 (JWE recipients non borné, JWS découpé avant validation) — JOSE d'authlib, jetons du fournisseur OIDC
 # Chantier identité : connecteur LDAP / Active Directory direct (lot 2). Pur-Python
 # (tire pyasn1) → images Docker inchangées ; importé de façon différée (aucun coût
@@ -38,7 +38,7 @@ onnxruntime>=1.13,<2.0
 demucs>=4.0,<5.0
 
 # STT engines
-torch>=2.1,<3.0
+torch>=2.1,<2.16                # < 2.16 : torch 2.16 retire `torch.jit.script`, que nemo-toolkit 2.7.3 (Sortformer, Parakeet) appelle à l'import — à lever quand NeMo suit. Même borne dans installer/python_env.py et Dockerfile
 transformers>=4.52.1,<5.0
 accelerate>=0.24,<2.0
 faster-whisper>=1.2,<2.0
