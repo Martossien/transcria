@@ -23,18 +23,28 @@ def test_le_choix_explicite_de_l_exploitant_est_respecte():
     assert _run(code, {"PYANNOTE_METRICS_ENABLED": "true"}) == "true"
 
 
+_PROBE = (
+    "import warnings; warnings.filterwarnings('ignore')\n"
+    "import transcria\n"
+    "from pyannote.audio.telemetry import metrics as m\n"
+    "calls = []\n"
+    "m.exporter.export = lambda *a, **k: calls.append(1)\n"
+    "P = type('P', (), {'_otel_origin': 'x'})\n"
+    "m.track_pipeline_init(P()); m.provider.force_flush()\n"
+    "print(m.is_metrics_enabled(), len(calls) > 0)\n"
+)
+
+
 def test_pyannote_ne_transmet_rien_une_fois_transcria_importe():
-    """Vérifie l'effet RÉEL sur la bibliothèque installée : aucun export, même forcé."""
+    """Vérifie l'effet RÉEL sur la bibliothèque installée : aucun export, même forcé.
+
+    La sonde ne dépend que de `exporter`, `provider` et `track_pipeline_init`, communs aux
+    deux mécaniques vues (métriques en 4.0, traces en 4.2)."""
     pytest.importorskip("pyannote.audio")
-    code = (
-        "import warnings; warnings.filterwarnings('ignore')\n"
-        "import transcria\n"
-        "from pyannote.audio.telemetry import metrics as m\n"
-        "from opentelemetry.sdk.metrics.export import MetricExportResult\n"
-        "calls = []\n"
-        "m.exporter.export = lambda *a, **k: (calls.append(1), MetricExportResult.SUCCESS)[1]\n"
-        "P = type('P', (), {'_otel_origin': 'x'})\n"
-        "m.track_pipeline_init(P()); m.reader.force_flush()\n"
-        "print(m.is_metrics_enabled(), len(calls))\n"
-    )
-    assert _run(code, {}) == "False 0"
+    assert _run(_PROBE, {}) == "False False"
+
+
+def test_la_sonde_voit_bien_un_envoi_quand_la_telemetrie_est_active():
+    """Témoin : sans lui, le test précédent passerait aussi si la sonde ne voyait plus rien."""
+    pytest.importorskip("pyannote.audio")
+    assert _run(_PROBE, {"PYANNOTE_METRICS_ENABLED": "true"}) == "True True"
