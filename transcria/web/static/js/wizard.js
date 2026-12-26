@@ -42,7 +42,7 @@ var TranscrIA = window.TranscrIA || {};
                 W.hideSpinner('upload-spinner');
                 if (data.error) {
                     document.getElementById('upload-result').innerHTML =
-                        '<div class="alert alert-danger">' + t('Erreur :') + ' ' + data.error + '</div>';
+                        '<div class="alert alert-danger">' + t('Erreur :') + ' ' + W.escapeHtml(data.error) + '</div>';
                 } else {
                     document.getElementById('upload-result').innerHTML =
                         '<div class="alert alert-success">' + t('Fichier téléversé. Rechargement…') + '</div>';
@@ -53,7 +53,7 @@ var TranscrIA = window.TranscrIA || {};
                 W.hideSpinner('upload-spinner');
                 console.error('[TranscrIA] uploadFile error:', err);
                 document.getElementById('upload-result').innerHTML =
-                    '<div class="alert alert-danger">' + t('Erreur réseau : %(msg)s', { msg: err.message }) + '</div>';
+                    '<div class="alert alert-danger">' + t('Erreur réseau : %(msg)s', { msg: W.escapeHtml(err.message) }) + '</div>';
             });
     };
 
@@ -64,7 +64,7 @@ var TranscrIA = window.TranscrIA || {};
             W.hideSpinner('analyze-spinner');
             if (r.data.error) {
                 document.getElementById('analyze-result').innerHTML =
-                    '<div class="alert alert-danger">' + r.data.error + '</div>';
+                    '<div class="alert alert-danger">' + W.escapeHtml(r.data.error) + '</div>';
             } else {
                 location.reload();
             }
@@ -117,7 +117,7 @@ var TranscrIA = window.TranscrIA || {};
             W.hideSpinner('summary-spinner');
             console.error('[TranscrIA] generateSummary error:', err);
             document.getElementById('summary-result').innerHTML =
-                '<div class="alert alert-danger">' + t('Erreur réseau : %(msg)s', { msg: err.message }) + '</div>';
+                '<div class="alert alert-danger">' + t('Erreur réseau : %(msg)s', { msg: W.escapeHtml(err.message) }) + '</div>';
         });
     };
 
@@ -311,11 +311,11 @@ var TranscrIA = window.TranscrIA || {};
             var val = tsData[field.key] || '';
             var colClass = field.type === 'textarea' ? 'col-12' : 'col-md-6';
             html += '<div class="' + colClass + '">';
-            html += '<label class="form-label small mb-1">' + field.label + '</label>';
+            html += '<label class="form-label small mb-1">' + W.escapeHtml(field.label) + '</label>'; // fiche rédigée par un utilisateur : TOUT échappé
             if (field.type === 'textarea') {
-                html += '<textarea id="ts_' + field.key + '" class="form-control form-control-sm" rows="3">' + W._escHtml(val) + '</textarea>';
+                html += '<textarea id="ts_' + W.escapeHtml(field.key) + '" class="form-control form-control-sm" rows="3">' + W._escHtml(val) + '</textarea>';
             } else {
-                html += '<input type="' + field.type + '" id="ts_' + field.key + '" class="form-control form-control-sm" value="' + W._escHtml(val) + '">';
+                html += '<input type="' + W.escapeHtml(field.type) + '" id="ts_' + W.escapeHtml(field.key) + '" class="form-control form-control-sm" value="' + W._escHtml(val) + '">';
             }
             html += '</div>';
         });
@@ -479,7 +479,7 @@ var TranscrIA = window.TranscrIA || {};
             else {
                 document.getElementById('speaker-result').innerHTML =
                     '<div class="alert alert-warning">' +
-                    (r.data.error || r.data.message || 'Indisponible') + '</div>';
+                    W.escapeHtml(r.data.error || r.data.message || 'Indisponible') + '</div>';
             }
         });
     };
@@ -1267,7 +1267,7 @@ var TranscrIA = window.TranscrIA || {};
                     '<button class="btn btn-sm btn-outline-secondary" data-action="dom.clearTarget" data-target="#processing-result">' + t('Annuler') + '</button>' +
                     '</div></div>';
             } else if (r.data.error) {
-                div.innerHTML = '<div class="alert alert-danger">' + t('Erreur : %(e)s', { e: r.data.error }) + '</div>';
+                div.innerHTML = '<div class="alert alert-danger">' + t('Erreur : %(e)s', { e: W.escapeHtml(r.data.error) }) + '</div>';
             } else {
                 poller.setInfo(t('Traitement démarré. Transcription ASR en cours… (0s écoulées)'));
                 setTimeout(poller.poll, 4000);
@@ -1285,7 +1285,7 @@ var TranscrIA = window.TranscrIA || {};
         var body = mode ? { processing_profile_id: mode } : { mode: 'fast' };
         W.api('/api/jobs/' + JOB_ID + '/reprocess', 'POST', body).then(function (r) {
             if (r.data.error) {
-                div.innerHTML = '<div class="alert alert-danger">' + t('Erreur : %(e)s', { e: r.data.error }) + '</div>';
+                div.innerHTML = '<div class="alert alert-danger">' + t('Erreur : %(e)s', { e: W.escapeHtml(r.data.error) }) + '</div>';
             } else {
                 poller.setInfo(t('Traitement relancé. Transcription ASR en cours… (0s écoulées)'));
                 setTimeout(poller.poll, 4000);

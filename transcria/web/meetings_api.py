@@ -46,7 +46,7 @@ from transcria.web.connector_catalog import load_catalog
 from transcria.web.job_access import can_access_job
 from transcria.web.llm_cloud_entries import cloud_gate, profile_needs_llm, refusal_response, summary_needs_llm
 from transcria.web.meetings_views import ready_providers as _ready_providers_shared
-from transcria.web.request_helpers import bearer_token_required
+from transcria.web.request_helpers import bearer_token_required, clean_job_title
 from transcria.workflow import profiles
 
 logger = logging.getLogger(__name__)
@@ -104,7 +104,7 @@ def api_meetings_create():
     body = request.get_json(silent=True) or {}
     provider = str(body.get("provider") or "").strip()
     meeting_ref = str(body.get("meeting_ref") or "").strip()
-    title = str(body.get("title") or "").strip() or "Réunion planifiée"
+    title = clean_job_title(str(body.get("title") or ""), default="Réunion planifiée")
     language = str(body.get("language") or "fr").strip()[:8]
     # Code d'accès d'une salle protégée (facultatif) : SECRET — chiffré au repos comme la
     # référence, jamais renvoyé par l'API, jamais journalisé. Borné : un « code » de plus de

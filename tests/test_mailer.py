@@ -369,3 +369,42 @@ class TestNotifyHook:
         # l'échec est traçable : event et job_id présents dans le log
         assert "failed" in fake_log.warning.call_args.args
         assert "job-x" in fake_log.warning.call_args.args
+
+
+class TestHtmlInjection:
+    """Le titre d'un job vient d'une saisie (ou d'un nom de fichier) : il n'entre jamais brut dans
+    le HTML d'un e-mail — l'alerte VRAM part chez TOUS les administrateurs (audit 2026-12-26)."""
+
+    PAYLOAD = '</title><a href="https://exemple.invalid">Reconnectez-vous</a>'
+
+    def _builders(self):
+        import inspect
+
+        from transcria.notifications import mailer
+        for name, fn in inspect.getmembers(mailer, inspect.isfunction):
+            if name.startswith("_build_html_"):
+                yield name, fn
+
+    def test_titre_et_nom_echappes_dans_tous_les_gabarits_html(self):
+        import gettext
+        import inspect
+
+        tr = gettext.NullTranslations()
+        seen = 0
+        for name, fn in self._builders():
+            params = inspect.signature(fn).parameters
+            values = {
+                "tr": tr, "lang": "fr", "display_name": "<b>Nom</b>", "job_title": self.PAYLOAD, "job_id": "j1",
+                "base_url": "http://localhost", "error": "<i>erreur</i>", "required_mb": 1000, "phase": "stt",
+                "facts": None,
+            }
+            kwargs = {k: values[k] for k in params if k in values}
+            missing = [k for k, p in params.items() if k not in kwargs and p.default is inspect.Parameter.empty]
+            assert not missing, f"{name} : paramètre non couvert par le test {missing}"
+            html_out = fn(**kwargs)
+            assert "<a href=" + '"https://exemple.invalid"' not in html_out, name
+            assert "</title><a" not in html_out, name
+            assert "<b>Nom</b>" not in html_out, name
+            assert "&lt;/title&gt;" in html_out, name
+            seen += 1
+        assert seen >= 4

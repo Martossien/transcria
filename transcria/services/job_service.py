@@ -1,4 +1,5 @@
 import logging
+import re
 from pathlib import Path
 from typing import Any
 
@@ -44,7 +45,8 @@ class JobService:
         stem = Path(filename).stem or filename
         current_title = (job.title or "").strip()
         if not current_title or current_title == "Réunion sans titre":
-            job.title = stem[:255]
+            # Même règle que web.request_helpers.clean_job_title (le nom de fichier est une saisie).
+            job.title = (re.sub(r"[\x00-\x1f\x7f<>]", "", stem).strip() or "Réunion sans titre")[:255]
 
         JobStore.update_state(job.id, JobState.UPLOADED)
 

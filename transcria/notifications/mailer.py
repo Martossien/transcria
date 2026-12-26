@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import logging
 import os
 import smtplib
@@ -189,7 +190,7 @@ def _greeting(tr, display_name: str) -> str:
 def _html_shell(tr, lang: str, subject: str, header_bg: str, header_icon: str,
                 header_title: str, body_html: str) -> str:
     return _HTML_BASE.format(
-        lang=lang, subject=subject, header_bg=header_bg, header_icon=header_icon,
+        lang=lang, subject=html.escape(subject), header_bg=header_bg, header_icon=header_icon,
         header_title=header_title, body_html=body_html,
         footer_auto=tr.gettext("Cet email a été envoyé automatiquement par TranscrIA."),
         footer_reason=tr.gettext("Vous recevez ce message car vous êtes propriétaire d'un travail de transcription."),
@@ -206,7 +207,7 @@ def _build_html_success(tr, lang, display_name, job_title, job_id, base_url, fac
     job_url = f"{base_url.rstrip('/')}/jobs/{job_id}/result"
     rows = _facts_rows_html([(N_("Travail"), job_title), *(facts or [])], tr)
     body = _BODY_WITH_FACTS.format(
-        greeting=_greeting(tr, display_name),
+        greeting=html.escape(_greeting(tr, display_name)),
         intro=tr.gettext("Votre transcription est <strong>terminée avec succès</strong>."),
         facts_rows=rows, job_url=job_url, cta_bg="#2563eb",
         cta=tr.gettext("Voir les livrables"))
@@ -231,7 +232,7 @@ def _build_html_summary_ready(tr, lang, display_name, job_title, job_id, base_ur
     job_url = f"{base_url.rstrip('/')}/jobs/{job_id}/wizard"
     rows = _facts_rows_html([(N_("Travail"), job_title), *(facts or [])], tr)
     body = _BODY_WITH_FACTS.format(
-        greeting=_greeting(tr, display_name),
+        greeting=html.escape(_greeting(tr, display_name)),
         intro=tr.gettext("La <strong>pré-analyse de votre audio est prête</strong>. À vous de jouer : "
                           "il reste à valider le contexte, les participants et le lexique, puis à cliquer "
                           "« Lancer le traitement » — rien ne se lancera sans vous. Vous recevrez un autre "
@@ -262,9 +263,9 @@ def _build_html_failure(tr, lang, display_name, job_title, job_id, error, base_u
     error_safe = html_mod.escape(error) if error else ""
     error_block = _ERROR_BLOCK.format(error_label=tr.gettext("Erreur"), error=error_safe) if error_safe else ""
     body = _BODY_JOB_BLOCK.format(
-        greeting=_greeting(tr, display_name),
+        greeting=html.escape(_greeting(tr, display_name)),
         intro=tr.gettext("Votre transcription a <strong>échoué</strong>."),
-        job_label=tr.gettext("Travail"), job_title=job_title, extra_block=error_block,
+        job_label=tr.gettext("Travail"), job_title=html.escape(job_title), extra_block=error_block,
         job_url=job_url, cta_bg="#dc2626", cta=tr.gettext("Voir le détail"))
     return _html_shell(tr, lang, tr.gettext("Échec de transcription : %(title)s") % {"title": job_title},
                        "#dc2626", "✗", tr.gettext("Échec de transcription"), body)
@@ -290,9 +291,9 @@ def _build_html_vram_wait(tr, lang, display_name, job_title, job_id, required_mb
             "sera libérée. Libérez de la mémoire GPU (fin d'un autre traitement, autre programme "
             "utilisant la carte) pour accélérer la reprise.")
     body = _BODY_JOB_BLOCK.format(
-        greeting=_greeting(tr, display_name),
+        greeting=html.escape(_greeting(tr, display_name)),
         intro=intro % {"phase": phase, "mb": required_mb},
-        job_label=tr.gettext("Travail"), job_title=job_title, extra_block="",
+        job_label=tr.gettext("Travail"), job_title=html.escape(job_title), extra_block="",
         job_url=job_url, cta_bg="#d97706", cta=tr.gettext("Voir le traitement"))
     return _html_shell(tr, lang, tr.gettext("En attente de VRAM : %(title)s") % {"title": job_title},
                        "#d97706", "⏳", tr.gettext("Traitement en attente de VRAM"), body)

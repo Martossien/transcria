@@ -173,6 +173,20 @@ class TestJobServiceUpload:
                 job = JobStore.get_by_id(job_id)
                 assert job.title == "budget_q4"
 
+    def test_filename_stem_is_cleaned_like_a_typed_title(self, app, owner_id):
+        """Le nom de fichier est une saisie : les chevrons n'entrent pas dans le titre."""
+        from transcria.jobs.store import JobStore
+
+        with tempfile.TemporaryDirectory() as d:
+            with app.app_context():
+                job_id = JobService.create(owner_id, "Réunion sans titre")["job_id"]
+                with patch("transcria.services.job_service.JobFilesystem") as MockFs:
+                    MockFs.return_value.save_upload.return_value = {}
+                    JobService.upload(job_id, b"", "<img src=x onerror=y>Point A.mp3", d)
+                title = JobStore.get_by_id(job_id).title
+                assert "<" not in title and ">" not in title
+                assert "Point A" in title
+
     def test_keeps_non_default_title(self, app, owner_id):
         from transcria.jobs.store import JobStore
 

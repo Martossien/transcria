@@ -19,7 +19,9 @@
     error: t('erreur'),
     statusUnavailable: t('Statut indisponible ({e}).'),
   };
-  function fmt(s, p) { return s.replace(/\{([^}]+)\}/g, function (m, k) { return p[k] !== undefined ? p[k] : m; }); }
+  // Les valeurs viennent du nœud de ressources (/capabilities) : échappées avant innerHTML.
+  function esc(v) { return String(v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  function fmt(s, p) { return s.replace(/\{([^}]+)\}/g, function (m, k) { return p[k] !== undefined ? esc(p[k]) : m; }); }
   const modeEl = document.getElementById('rr-mode');
   const body = document.getElementById('rr-body');
   function dot(up) {
@@ -47,8 +49,8 @@
       modeEl.className = 'badge bg-success';
       let html = '';
       (d.engines || []).forEach(function (e) {
-        html += '<div class="d-flex justify-content-between mb-1"><span>' + e.name
-          + ' <small class="text-muted">(' + e.kind + ')</small></span>' + dot(e.up) + '</div>';
+        html += '<div class="d-flex justify-content-between mb-1"><span>' + esc(e.name)
+          + ' <small class="text-muted">(' + esc(e.kind) + ')</small></span>' + dot(e.up) + '</div>';
       });
       if ((d.gpus || []).length) {
         html += '<hr><small class="text-muted">' + T.gpuLabel + '</small>';

@@ -28,6 +28,19 @@ modèle de données peuvent évoluer sans garantie de rétrocompatibilité jusqu
   jour d'une installation existante : `venv/bin/python -m transcria.installer.cli audiocpp --force`
   (les poids sont conservés).
 
+### Sécurité
+
+- **XSS stocké dans les types de réunion personnalisés** (signalé par Ugur Celik, uc.surf — merci).
+  Le libellé d'un champ d'un type personnalisé était inséré sans échappement à l'étape Contexte du
+  wizard : un utilisateur connecté pouvait faire exécuter du script dans le navigateur de quiconque
+  ouvrait son job (membre de son groupe, administrateur). Corrigé (`wizard.js`), avec un test qui
+  exécute le fichier. **Mise à jour recommandée à toute instance multi-utilisateurs.**
+- Audit de la même classe sur tout le front, dans la foulée : le titre d'un job (qui peut venir du
+  nom du fichier déposé) entrait brut dans le HTML des e-mails, dont l'alerte « attente de VRAM »
+  adressée aux administrateurs — échappé, et le nom de fichier est désormais nettoyé comme un titre
+  saisi ; messages d'erreur du serveur échappés avant affichage dans le wizard ; valeurs du nœud de
+  ressources échappées sur la page Système.
+
 ### Corrigé
 
 - **Télémétrie de pyannote coupée.** La bibliothèque `pyannote.audio` transmettait à son éditeur,
