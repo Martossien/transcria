@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 
 
 def run(input_path: Path, output_path: Path) -> int:
@@ -36,9 +37,12 @@ def run(input_path: Path, output_path: Path) -> int:
 
     device = torch.device(cfg.get("device") or ("cuda:0" if torch.cuda.is_available() else "cpu"))
     dtype = torch.bfloat16 if device.type == "cuda" else torch.float32
-    # mypy (stubs transformers 4.x du venv) se méprend sur from_pretrained ici :
-    # ce module ne s'exécute QUE sous le site transformers 5 isolé.
-    model = AutoModelForCausalLM.from_pretrained(  # type: ignore[call-arg]
+    # Passage par une référence `Any` : selon la version de transformers 4.x installée, mypy
+    # refuse cet appel (`from_pretrained` vu comme un `_Wrapped` sans `self`) ou l'accepte — un
+    # `type: ignore` y était tantôt requis, tantôt « inutile » (CI rouge). Ce module ne
+    # s'exécute de toute façon QUE sous le site transformers 5 isolé.
+    load_model: Any = AutoModelForCausalLM.from_pretrained
+    model = load_model(
         cfg["model_path"], trust_remote_code=True, dtype="auto"
     ).to(dtype=dtype).to(device).eval()
     processor = AutoProcessor.from_pretrained(cfg["model_path"], trust_remote_code=True)
