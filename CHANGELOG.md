@@ -10,16 +10,14 @@ modèle de données peuvent évoluer sans garantie de rétrocompatibilité jusqu
 
 ### Ajouté
 
-- **Mots horodatés avec `cohere2`** : le moteur servi Cohere Transcribe 2.0 rend désormais
-  l'horodatage de chaque mot (résolution 10 ms). Le lanceur active l'option du modèle dans la
-  config du serveur (`STT_WORD_TIMESTAMPS=0` pour s'en passer) et TranscrIA appelle la route
-  enrichie d'audio.cpp (`/v1/audio/transcriptions/details`). Effet : le réalignement
-  locuteur/ponctuation au niveau du mot, jusqu'ici sans effet avec ce moteur, s'applique — un
-  segment à cheval sur deux tours de parole est scindé au bon mot. Cohere 2 ne donne **pas** de
-  score de confiance par mot : le contrôle qualité « mots de faible confiance » reste sans objet
-  avec lui. Réglage : `inference.stt.backends.cohere2.word_timestamps: false` pour revenir au
-  texte seul ; un serveur qui ne connaît pas la route est servi par la route standard (signalé
-  une fois dans le journal).
+- **Mots horodatés avec `cohere2` (opt-in)** : le moteur servi Cohere Transcribe 2.0 peut rendre
+  l'horodatage de chaque mot (résolution 10 ms) par la route enrichie d'audio.cpp
+  (`/v1/audio/transcriptions/details`) — réglage `inference.stt.backends.cohere2.word_timestamps:
+  true`. **Désactivé par défaut** (issue #16) : mesuré sur une réunion réelle de 2 h à 8 voix, en
+  découpage par tours, le réalignement locuteur au niveau du mot éparpillait les répliques courtes
+  entre locuteurs (581 segments de ≤ 2 mots contre 168, texte identique) ; sans les mots, un
+  sous-titre par tour. Cohere 2 ne donne pas de score de confiance par mot. Un serveur qui ne
+  connaît pas la route est servi par la route standard (signalé une fois dans le journal).
 
 ### Modifié
 

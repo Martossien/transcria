@@ -61,7 +61,11 @@ SERVED_STT: dict[str, ServedRuntime] = {
     "cohere2": ServedRuntime(
         name="cohere2", runtime="audiocpp", port=8025, model_id="cohere-transcribe-2",
         script="scripts/launch_stt_cohere2.sh", fallback_backend="whisper", gpu_mem=0.15,
-        vram_mb=3300, word_timestamps=True,
+        # Mots horodatés NON demandés par défaut (issue #16, mesure 2026-12-29 sur une réunion
+        # réelle de 2 h à 8 voix) : en découpage par tours, le réalignement mot à mot éparpillait
+        # les répliques courtes entre locuteurs (581 segments ≤ 2 mots contre 168). Opt-in :
+        # `inference.stt.backends.cohere2.word_timestamps: true`.
+        vram_mb=3300,
         label="Cohere Transcribe 2.0 (audio.cpp)"),
 }
 
@@ -80,7 +84,7 @@ def wants_word_timestamps(cfg: dict, name: str) -> bool:
     """Faut-il demander les mots horodatés à ce backend routé ?
 
     `inference.stt.backends.<nom>.word_timestamps` tranche s'il est posé ; sinon la convention
-    du moteur servi (cohere2 : oui). Un backend routé inconnu d'ici (vLLM…) : non."""
+    du moteur servi (aucun ne les demande par défaut). Un backend routé inconnu d'ici (vLLM…) : non."""
     backends = (((cfg.get("inference") or {}).get("stt") or {}).get("backends") or {})
     spec = backends.get(name) if isinstance(backends, dict) else None
     if isinstance(spec, dict) and "word_timestamps" in spec:

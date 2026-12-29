@@ -340,8 +340,9 @@ def test_backend_route_sans_convention_garde_la_route_standard():
 
 
 def test_la_fabrique_decide_des_mots_par_convention_ou_par_reglage():
-    """cohere2 : oui par convention du moteur servi ; le réglage explicite tranche ; un backend
-    routé sans convention (vLLM) : non."""
+    """cohere2 : NON par défaut (issue #16 — le réalignement mot à mot éparpillait les répliques
+    courtes en découpage par tours) ; le réglage explicite tranche ; un backend routé sans
+    convention (vLLM) : non."""
     from transcria.stt.served_runtimes import wants_word_timestamps
     from transcria.stt.transcriber_factory import create_transcriber
 
@@ -349,12 +350,13 @@ def test_la_fabrique_decide_des_mots_par_convention_ou_par_reglage():
         return {"inference": {"mode": "hybrid", "stt": {"backends": {"cohere2": {"url": "http://x/v1", **spec},
                                                                      "cohere": {"url": "http://y/v1"}}}}}
 
-    assert wants_word_timestamps(cfg({}), "cohere2") is True
+    assert wants_word_timestamps(cfg({}), "cohere2") is False
+    assert wants_word_timestamps(cfg({"word_timestamps": True}), "cohere2") is True
     assert wants_word_timestamps(cfg({"word_timestamps": False}), "cohere2") is False
     assert wants_word_timestamps(cfg({}), "cohere") is False
     assert wants_word_timestamps({}, "inconnu") is False
-    assert create_transcriber(cfg({}), backend="cohere2")._word_timestamps is True
-    assert create_transcriber(cfg({"word_timestamps": False}), backend="cohere2")._word_timestamps is False
+    assert create_transcriber(cfg({}), backend="cohere2")._word_timestamps is False
+    assert create_transcriber(cfg({"word_timestamps": True}), backend="cohere2")._word_timestamps is True
     assert create_transcriber(cfg({}), backend="cohere")._word_timestamps is False
 
 
